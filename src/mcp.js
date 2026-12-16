@@ -25,12 +25,27 @@ function bounded(value) {
   if (bytes.length <= MAX_RESULT_BYTES) return text;
   return new TextDecoder().decode(bytes.slice(0,MAX_RESULT_BYTES)) + "\n[Output truncated at 50 KB]";
 }
+async function readLimited(response,limit=2*1024*1024) {
+  const declared=Number(response.headers.get("content-length")||0);
+  if(declared>limit)throw new Error("MCP response exceeded the 2 MB transport limit.");
+  if(!response.body)return "";
+  const reader=response.body.getReader(),chunks=[];let total=0;
+  while(true){
+    const {done,value}=await reader.read();if(done)break;
+    total+=value.byteLength;
+    if(total>limit){await reader.cancel();throw new Error("MCP response exceeded the 2 MB transport limit.");}
+    chunks.push(value);
+  }
+  const joined=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength;}
+  return new TextDecoder().decode(joined);
+}
 async function parseResponse(response) {
   if (response.status === 202 || response.status === 204) return null;
   const type = response.headers.get("content-type")||"";
-  if (type.includes("application/json")) return response.json();
+  const text=await readLimited(response);
+  if (type.includes("application/json")) { try{return JSON.parse(text)}catch{throw new Error("MCP returned invalid JSON.")} }
   if (type.includes("text/event-stream")) {
-    const text=await response.text();
     const events=text.split(/\r?\n\r?\n/);
     const parsed=[];
     for(const event of events){
@@ -40,7 +55,6 @@ async function parseResponse(response) {
     if(!parsed.length) throw new Error("MCP returned an empty Streamable HTTP event stream.");
     return parsed.findLast?.(x=>x?.id!==undefined) || parsed[parsed.length-1];
   }
-  const text=await response.text();
   if(!text) return null;
   try{return JSON.parse(text)}catch{throw new Error("Unexpected MCP response content type: "+type)}
 }
@@ -153,13 +167,42 @@ export async function setServerState(db,serverId,enabled) {
   await saveMCP(db,{...s,enabled:!!enabled});
 }
 export async function removeServer(db,id){await deleteMCP(db,id)}
-export async function invokeTool(db,env,serverId,toolName,args) {
+
+function validateSchema(schema,value,path="arguments") {
+  if(!schema||typeof schema!=="object")return;
+  const type=schema.type;
+  if(type==="object"){
+    if(!value||typeof value!=="object"||Array.isArray(value))throw new Error(path+" must be an object.");
+    for(const key of schema.required||[])if(!(key in value))throw new Error(path+" is missing required property: "+key);
+    for(const [key,v] of Object.entries(value)){
+      const child=schema.properties?.[key];
+      if(child)validateSchema(child,v,path+"."+key);
+      else if(schema.additionalProperties===false)throw new Error(path+" contains unsupported property: "+key);
+    }
+  } else if(type==="array"){
+    if(!Array.isArray(value))throw new Error(path+" must be an array.");
+    if(schema.minItems!=null&&value.length<schema.minItems)throw new Error(path+" has too few items.");
+    if(schema.maxItems!=null&&value.length>schema.maxItems)throw new Error(path+" has too many items.");
+    if(schema.items)value.forEach((v,i)=>validateSchema(schema.items,v,path+"["+i+"]"));
+  } else if(type==="string"){
+    if(typeof value!=="string")throw new Error(path+" must be a string.");
+    if(schema.minLength!=null&&value.length<schema.minLength)throw new Error(path+" is too short.");
+    if(schema.maxLength!=null&&value.length>schema.maxLength)throw new Error(path+" is too long.");
+  } else if(type==="integer"){
+    if(!Number.isInteger(value))throw new Error(path+" must be an integer.");
+  } else if(type==="number"){
+    if(typeof value!=="number"||!Number.isFinite(value))throw new Error(path+" must be a number.");
+  } else if(type==="boolean"&&typeof value!=="boolean")throw new Error(path+" must be a boolean.");
+  if(schema.enum&&!schema.enum.some(x=>JSON.stringify(x)===JSON.stringify(value)))throw new Error(path+" is not an allowed value.");
+  if(typeof value==="number"&&schema.minimum!=null&&value<schema.minimum)throw new Error(path+" is below the minimum.");
+  if(typeof value==="number"&&schema.maximum!=null&&value>schema.maximum)throw new Error(path+" exceeds the maximum.");
+}
+\nexport async function invokeTool(db,env,serverId,toolName,args) {
   const server=await getMCP(db,serverId);
   if(!server||!server.enabled)throw new Error("MCP server is disabled or missing.");
   const tool=(server.tools||[]).find(t=>t.name===toolName&&t.enabled!==false);
   if(!tool)throw new Error("MCP tool is disabled or missing.");
-  const headers=await authHeaders(server,env);
-  let session=await getMCPSession(db,serverId);
+  validateSchema(tool.inputSchema,args||{});\n  const headers=await authHeaders(server,env);\n  let session=await getMCPSession(db,serverId);
   if(!session){await initialize(db,server,headers);session=await getMCPSession(db,serverId);}
   let result;
   try {
