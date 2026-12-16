@@ -1,0 +1,13 @@
+{
+  "name": "wramework-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check src/index.js && node --check src/db.js && node --check src/llm.js && node --check src/mcp.js && node --check src/workflow.js && node --check src/ui.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
