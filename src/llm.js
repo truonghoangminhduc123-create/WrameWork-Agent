@@ -148,7 +148,7 @@ async function anthropic(config, base, messages, tools, effort) {
   const response = await fetch(base.endsWith("/messages")?base:base+"/messages", { method:"POST", headers:{ "Content-Type":"application/json", "x-api-key":config.api_key, "anthropic-version":"2023-06-01" }, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
   const data = await readResponse(response);
   const blocks = data.content || [];
-  return { content:blocks.filter(x=>x.type==="text").map(x=>x.text).join("\n"), tool_calls:blocks.filter(x=>x.type==="tool_use").map(x=>({id:x.id,api_name:x.name,arguments:x.input||{}})), usage:data.usage||null, finish_reason:data.stop_reason||null };
+  return { content:blocks.filter(x=>x.type==="text").map(x=>x.text).join("\n"), tool_calls:blocks.filter(x=>x.type==="tool_use").map(x=>({id:x.id,api_name:x.name,arguments:x.input||{}})), usage:data.usage||null, finish_reason:data.stop_reason||null, provider_state:blocks };
 }
 
 async function gemini(config, base, messages, tools, effort) {
@@ -160,7 +160,7 @@ async function gemini(config, base, messages, tools, effort) {
   const response = await fetch(url+(url.includes("?")?"&":"?")+"key="+encodeURIComponent(config.api_key), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
   const data = await readResponse(response);
   const parts=data.candidates?.[0]?.content?.parts||[];
-  return { content:parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join("\n"), tool_calls:parts.filter(p=>p.functionCall).map(p=>({id:crypto.randomUUID(),api_name:p.functionCall.name,arguments:p.functionCall.args||{}})), usage:data.usageMetadata||null, finish_reason:data.candidates?.[0]?.finishReason||null };
+  return { content:parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join("\n"), tool_calls:parts.filter(p=>p.functionCall).map(p=>({id:crypto.randomUUID(),api_name:p.functionCall.name,arguments:p.functionCall.args||{}})), usage:data.usageMetadata||null, finish_reason:data.candidates?.[0]?.finishReason||null, provider_state:parts };
 }
 
 export async function summarize(config, messages, existingSummary = "") {
