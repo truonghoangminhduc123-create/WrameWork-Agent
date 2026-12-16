@@ -1,2 +1,3 @@
 # WrameWork-Agent
-As is name.
+
+Cloudflare Workers AI agent. See deployment and architecture below.
