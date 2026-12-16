@@ -56,13 +56,12 @@ async function authHeaders(server, env) {
       const tokenUrl=validateMCPUrl(cfg.token_url,env.MCP_ALLOWED_HOSTS);
       const body=new URLSearchParams({grant_type:"client_credentials",client_id:cfg.client_id,client_secret:cfg.client_secret});
       if(cfg.scope)body.set("scope",cfg.scope);
-      const r=await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,signal:AbortSignal.timeout(20000)});
+      const r=await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,redirect:"error",signal:AbortSignal.timeout(20000)});
       const d=await parseResponse(r);
       if(!r.ok||!d?.access_token)throw new Error("OAuth token request failed (HTTP "+r.status+").");
       cfg.cached={access_token:d.access_token,expires_at:Date.now()+Number(d.expires_in||3600)*1000};
       const sealed=await import("./security.js").then(m=>m.seal({ ...cfg, cached:cfg.cached },env.ENCRYPTION_KEY));
-      await saveMCP(env.DB,{...server,auth_config:{encrypted:sealed}});
-      headers.Authorization="Bearer "+d.access_token;
+      server.auth_config={encrypted:sealed};\n      await saveMCP(env.DB,server);\n      headers.Authorization="Bearer "+d.access_token;
     }
   }
   return headers;
@@ -70,7 +69,7 @@ async function authHeaders(server, env) {
 async function postRPC(db,server,headers,method,params={},requestId=1,sessionId=null) {
   const h={...headers};
   if(sessionId)h["MCP-Session-Id"]=sessionId;
-  const response=await fetch(server.url,{method:"POST",headers:h,body:JSON.stringify({jsonrpc:"2.0",id:requestId,method,params}),signal:AbortSignal.timeout(45000)});
+  const response=await fetch(server.url,{method:"POST",headers:h,body:JSON.stringify({jsonrpc:"2.0",id:requestId,method,params}),redirect:"error",signal:AbortSignal.timeout(45000)});
   if(response.status===404 && sessionId) {
     await setMCPSession(db,server.id,null,PROTOCOL);
     throw Object.assign(new Error("MCP session expired. Reconnect this server and retry."),{retryable:false});
@@ -88,7 +87,7 @@ async function initialize(db,server,headers) {
   const h={...headers,"MCP-Protocol-Version":version};
   const notifyHeaders={...h};
   if(sessionId)notifyHeaders["MCP-Session-Id"]=sessionId;
-  const n=await fetch(server.url,{method:"POST",headers:notifyHeaders,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}),signal:AbortSignal.timeout(15000)});
+  const n=await fetch(server.url,{method:"POST",headers:notifyHeaders,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}),redirect:"error",signal:AbortSignal.timeout(15000)});
   if(!n.ok && n.status!==202 && n.status!==204) throw new Error("MCP initialized notification failed (HTTP "+n.status+").");
   return {sessionId,version};
 }
@@ -132,7 +131,7 @@ export async function syncServer(db,env,input) {
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
   const tools=normalizeTools(id,server.name,await listAllTools(db,server,headers,sessionId),existing?.tools||[]);
-  await saveMCP(db,{...server,auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))},tools});
+  const storedAuth=server.auth_config?.encrypted?server.auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))};\n  await saveMCP(db,{...server,auth_config:storedAuth,tools});
   return {id,serverInfo:null,protocolVersion:version,sessionId:!!sessionId,tools};
 }
 export async function discoverTools(db) {
@@ -157,8 +156,16 @@ export async function invokeTool(db,env,serverId,toolName,args) {
   const tool=(server.tools||[]).find(t=>t.name===toolName&&t.enabled!==false);
   if(!tool)throw new Error("MCP tool is disabled or missing.");
   const headers=await authHeaders(server,env);
-  const session=await getMCPSession(db,serverId);
-  if(!session?.session_id)throw new Error("MCP session is missing. Reconnect this server from Settings.");
-  const result=await postRPC(db,server,headers,"tools/call",{name:toolName,arguments:args||{}},crypto.randomUUID(),session.session_id);
+  let session=await getMCPSession(db,serverId);
+  if(!session){await initialize(db,server,headers);session=await getMCPSession(db,serverId);}
+  let result;
+  try {
+    result=await postRPC(db,server,headers,"tools/call",{name:toolName,arguments:args||{}},crypto.randomUUID(),session?.session_id||null);
+  } catch(error) {
+    if(!/session expired/i.test(error.message||""))throw error;
+    await initialize(db,server,headers);
+    session=await getMCPSession(db,serverId);
+    result=await postRPC(db,server,headers,"tools/call",{name:toolName,arguments:args||{}},crypto.randomUUID(),session?.session_id||null);
+  }
   return {text:bounded(result.result?.content??result.result??{}),isError:!!result.result?.isError};
 }
