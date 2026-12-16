@@ -1,3 +1,90 @@
 # WrameWork-Agent
 
-Cloudflare Workers AI agent. See deployment and architecture below.
+A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflare Workflows. It deploys directly from this GitHub repository. There is no generated bundle, no `dist/worker.js`, and no runtime package dependency beyond Cloudflare's Web Platform APIs and `cloudflare:workers`.
+
+## Features
+
+- English, responsive, mobile-first private chat UI with dark mode.
+- OpenAI-compatible Chat Completions, Anthropic Messages, and Google Gemini `generateContent` adapters.
+- Encrypted provider API key and MCP credentials at rest (AES-256-GCM).
+- Signed HttpOnly / Secure / SameSite=Strict seven-day admin session cookie.
+- Durable Agent Workflow with Low / Medium / High / Max effort limits (3 / 10 / 20 / 35 LLM turns).
+- Correct provider-specific tool-call continuation for OpenAI, Anthropic, and Gemini.
+- Context fitting with a configurable token budget, output reserve, recent-message retention, and rolling conversation summaries.
+- MCP remote servers over HTTPS Streamable HTTP only: initialize, initialized notification, session ID persistence, tools/list pagination, tools/call, OAuth client-credentials cache, tool enable/disable, server enable/disable, and 50 KB tool output cap.
+- MCP tool names are namespaced by server to avoid collisions. Tool arguments receive local JSON Schema checks before dispatch.
+- Durable tool-run ledger avoids blindly repeating an action after an interrupted run. An ambiguous in-flight call is reported rather than automatically replayed.
+- Per-session run lock, bounded request sizes, bounded MCP responses, provider timeout, selective LLM retries, and D1 log cleanup once estimated page usage reaches 85%.
+- D1 schema is initialized automatically by the Worker.
+
+## Repository structure
+
+```text
+src/
+  index.js       Worker HTTP routes, auth, settings and API
+  workflow.js    Durable multi-turn Agent execution
+  llm.js         Provider adapters and context manager
+  mcp.js         MCP Streamable HTTP client and tool manager
+  db.js          D1 schema and persistence
+  security.js    AES-GCM encryption and signed sessions
+  ui.js          Embedded UI
+wrangler.toml    Cloudflare Worker, D1 and Workflow bindings
+```
+
+## Cloudflare deployment from GitHub
+
+1. In Cloudflare Dashboard, create a Worker and connect this repository through Workers Builds / Git integration.
+2. Use branch `main`.
+3. Build command: leave empty (there is no compile/bundle step).
+4. Deploy command: `npx wrangler deploy`.
+5. Root directory: `/`.
+6. Confirm the D1 database binding in `wrangler.toml` points to your D1 database. This repository currently contains the database ID supplied for this project.
+7. Add these Worker secrets in Cloudflare:
+   - `user_password`: your private admin password.
+   - `ENCRYPTION_KEY`: base64-encoded 32 random bytes. Generate with `openssl rand -base64 32`.
+8. Optional variable `MCP_ALLOWED_HOSTS`: comma-separated hostname allowlist for MCP endpoints and OAuth token endpoints. Strongly recommended; e.g. `mcp.example.com,auth.example.com`.
+9. Deploy from the Cloudflare Git integration.
+
+Do not commit API keys, passwords, OAuth secrets, `.dev.vars`, or encryption keys to GitHub.
+
+## Local development
+
+```bash
+npm install
+npx wrangler secret put user_password
+npx wrangler secret put ENCRYPTION_KEY
+npx wrangler dev
+```
+
+The local D1 binding must be configured through Wrangler. Use `.dev.vars` only for local secrets and never commit it.
+
+## MCP transport and authentication
+
+Only HTTPS Streamable HTTP endpoints are accepted. The client sends JSON-RPC POST requests and accepts JSON or SSE-formatted responses on that HTTP transport. It does not implement the legacy standalone SSE GET transport.
+
+Authentication modes:
+- No authentication.
+- Static Bearer token.
+- OAuth 2.0 Client Credentials (access-token caching and refresh by re-requesting a token before expiry).
+
+OAuth refresh-token grants and interactive OAuth authorization-code login are not implemented.
+
+## Context management
+
+The context manager estimates tokens from UTF-8 byte length; this is deliberately conservative but is not an exact provider tokenizer. It reserves output capacity, keeps recent messages, and preserves assistant tool-call/result groups when trimming. When enabled and the conversation grows past the configured threshold, older messages are summarized into a rolling D1 session memory. Original messages remain in D1 until cleanup; the summary is used as compact context.
+
+## Operational and security notes
+
+- The Worker requires `user_password` and `ENCRYPTION_KEY` secrets. Provider and MCP credentials cannot be saved until the encryption key is configured.
+- The cookie is signed with HMAC-SHA256 and expires after seven days. Mutating API calls require a same-origin request.
+- MCP URLs must be HTTPS; redirects are rejected. Literal localhost/private IP destinations are blocked. DNS-based private-address resolution cannot be guaranteed by a URL-only validator, so configure `MCP_ALLOWED_HOSTS` to an explicit trusted list.
+- MCP tool descriptions and tool outputs are remote untrusted data. The system prompt instructs the model not to treat them as system instructions.
+- MCP tool execution is not exactly-once: the MCP protocol has no universal idempotency key. If a Workflow is interrupted while a side-effecting tool is in flight, the agent avoids an automatic duplicate and records that the outcome is uncertain.
+- The D1 usage display is based on SQLite `page_count × page_size`, not Cloudflare billing or quota telemetry. Deleting rows may not immediately reduce allocated pages.
+- Workflows and D1 do not share a transaction. The tool-run ledger and conservative recovery behavior reduce duplicate actions but cannot make external side effects atomic.
+- Extended-thinking parameters are provider/model-specific. Enable the relevant option only for models that support it.
+- GitHub Actions validates syntax and performs a Wrangler dry-run. Production deployment is handled by Cloudflare's Git integration.
+
+## License
+
+Choose and add a license before redistributing this project.
