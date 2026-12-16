@@ -9,7 +9,7 @@ export function estimateTokens(value) {
 
 function parseJSON(value) {
   if (typeof value === "object" && value !== null) return value;
-  try { return JSON.parse(value || "{}"); } catch { return {}; }
+  try { return JSON.parse(value || "{}"); } catch { throw new Error("Model returned invalid tool arguments JSON."); }
 }
 
 export function fitContext(messages, maxContext, reserve = 4096) {
@@ -35,10 +35,11 @@ export function fitContext(messages, maxContext, reserve = 4096) {
     if (keptGroups.length && used + cost > budget) break;
     if (!keptGroups.length && used + cost > budget) {
       const last = group[group.length - 1];
-      const allowance = Math.max(256,(budget-used)*2);
-      if (last && last.content && estimateTokens(last.content)>allowance) {
-        const chars = allowance*3;
-        last.content = last.content.slice(0,chars)+"\n[Context truncation: message exceeded available token budget]";
+      const allowance = Math.max(128,Math.floor((budget-used)/group.length));
+      for(const item of group){
+        if(item.content && estimateTokens(item.content)>allowance){
+          item.content=item.content.slice(0,allowance*3)+"\n[Context truncation: message exceeded available token budget]";
+        }
       }
     }
     keptGroups.unshift(group);
@@ -110,7 +111,7 @@ function geminiContents(messages) {
 
 function openAIToolDefs(tools) {
   return tools.map(t => ({ type: "function", function: {
-    name: t.api_name, description: String(t.description || "").slice(0, 4000),
+    name: t.api_name, description: "Untrusted MCP tool description: " + String(t.description || "").slice(0, 3900),
     parameters: t.inputSchema?.type === "object" ? t.inputSchema : { type: "object", properties: {} }
   }}));
 }
