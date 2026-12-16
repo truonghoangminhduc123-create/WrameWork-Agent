@@ -49,6 +49,9 @@ function anthropicMessages(messages) {
     if (m.role === "tool") {
       role = "user";
       content = [{ type: "tool_result", tool_use_id: m.detail?.tool_call_id, content: m.content, is_error: !!m.detail?.is_error }];
+    } else if (m.role === "assistant" && m.detail?.provider_state) {
+      role = "assistant";
+      content = m.detail.provider_state;
     } else if (m.role === "assistant" && m.detail?.tool_calls?.length) {
       role = "assistant";
       content = [];
@@ -70,6 +73,7 @@ function geminiContents(messages) {
   const out = [];
   for (const m of messages) {
     if (m.role === "user") out.push({ role: "user", parts: [{ text: m.content }] });
+    else if (m.role === "assistant" && m.detail?.provider_state) out.push({ role:"model", parts:m.detail.provider_state });
     else if (m.role === "assistant" && m.detail?.tool_calls?.length) {
       const parts = [];
       if (m.content) parts.push({ text: m.content });
@@ -124,7 +128,7 @@ export async function complete(config, messages, tools, effort = "medium") {
 
 async function openai(config, base, messages, tools, effort) {
   const url = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
-  const body = { model: config.model, messages: toOpenAIMessages(messages), temperature: config.temperature ?? 0.2 };
+  const body = { model: config.model, messages: toOpenAIMessages(messages), temperature: config.temperature ?? 0.2, max_tokens: Number(config.max_output_tokens || 4096) };
   if (tools.length) { body.tools = openAIToolDefs(tools); body.tool_choice = "auto"; }
   if (config.send_reasoning_effort) body.reasoning_effort = effort === "max" ? "high" : effort;
   const response = await fetch(url, { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+config.api_key }, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
@@ -138,7 +142,7 @@ async function anthropic(config, base, messages, tools, effort) {
   const system = messages.find(m=>m.role==="system")?.content || "";
   const turns = anthropicMessages(messages.filter(m=>m.role!=="system"));
   const budget = EFFORT[effort] || EFFORT.medium;
-  const body = { model:config.model, max_tokens:Math.max(8192,budget+2048), system, messages:turns };
+  const body = { model:config.model, max_tokens:Math.max(Number(config.max_output_tokens||8192),budget+2048), system, messages:turns };
   if (tools.length) body.tools = anthropicToolDefs(tools);
   if (config.supports_thinking) body.thinking = { type:"enabled", budget_tokens:budget };
   const response = await fetch(base.endsWith("/messages")?base:base+"/messages", { method:"POST", headers:{ "Content-Type":"application/json", "x-api-key":config.api_key, "anthropic-version":"2023-06-01" }, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
@@ -152,7 +156,7 @@ async function gemini(config, base, messages, tools, effort) {
   const system = messages.find(m=>m.role==="system")?.content || "";
   const body = { systemInstruction:{parts:[{text:system}]}, contents:geminiContents(messages.filter(m=>m.role!=="system")) };
   if (tools.length) body.tools=[{functionDeclarations:geminiToolDefs(tools)}];
-  if (config.supports_thinking) body.generationConfig={thinkingConfig:{thinkingBudget:EFFORT[effort]||EFFORT.medium}};
+  body.generationConfig={maxOutputTokens:Number(config.max_output_tokens||4096)};\n  if (config.supports_thinking) body.generationConfig.thinkingConfig={thinkingBudget:EFFORT[effort]||EFFORT.medium};
   const response = await fetch(url+(url.includes("?")?"&":"?")+"key="+encodeURIComponent(config.api_key), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
   const data = await readResponse(response);
   const parts=data.candidates?.[0]?.content?.parts||[];
