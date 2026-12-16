@@ -55,7 +55,8 @@ async function api(request,env,path) {
   if(path.startsWith("/sessions/")&&request.method==="GET") {
     const id=decodeURIComponent(path.slice(10)),session=await getSession(env.DB,id);
     if(!session)return json({error:"Session not found."},404);
-    return json({session,messages:await getMessages(env.DB,id,500)});
+    const messages=await getMessages(env.DB,id,500);
+    return json({session,messages:messages.map(m=>({...m,detail:m.detail?{...m.detail,provider_state:undefined}:null}))});
   }
   if(path==="/chat"&&request.method==="POST") {
     const b=await bodyJSON(request),message=String(b.message||"").trim();
@@ -92,7 +93,7 @@ async function api(request,env,path) {
       max_context:Math.max(2048,Math.min(1000000,Number(input.max_context)||32000)),
       output_reserve:Math.max(1024,Math.min(32000,Number(input.output_reserve)||4096)),
       temperature:Math.max(0,Math.min(2,Number(input.temperature??0.2))),
-      timeout_ms:Math.max(10000,Math.min(180000,Number(input.timeout_ms)||90000)),
+      timeout_ms:Math.max(10000,Math.min(180000,Number(input.timeout_ms)||90000)),\n      max_output_tokens:Math.max(512,Math.min(32000,Number(input.max_output_tokens)||4096)),
       send_reasoning_effort:!!input.send_reasoning_effort,supports_thinking:!!input.supports_thinking,api_key_box:keyBox
     };
     try{const u=new URL(cfg.base_url);if(!["https:","http:"].includes(u.protocol))throw new Error();}catch{return json({error:"Provider Base URL must be a valid HTTP(S) URL."},400)}
