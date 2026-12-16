@@ -13,8 +13,13 @@ function parseJSON(value) {
 }
 
 export function fitContext(messages, maxContext, reserve = 4096) {
-  const budget = Math.max(2048, Number(maxContext || 32000) - reserve);
-  const system = messages[0]?.role === "system" ? messages[0] : null;
+  const maximum = Math.max(2048, Number(maxContext || 32000));
+  const reserved = Math.min(Math.floor(maximum/2),Math.max(512,Number(reserve||4096)));
+  const budget = Math.max(1024,maximum-reserved);
+  const system = messages[0]?.role === "system" ? {...messages[0]} : null;
+  if(system && estimateTokens(system.content)>Math.max(512,Math.floor(budget/3))){
+    system.content=system.content.slice(0,Math.max(1500,Math.floor(budget/3)*3))+"\n[System prompt truncated to fit the configured context window]";
+  }
   const tail = messages.slice(system ? 1 : 0);
   const groups = [];
   for (let i = 0; i < tail.length; i++) {
@@ -34,8 +39,7 @@ export function fitContext(messages, maxContext, reserve = 4096) {
     const cost = group.reduce((n,m)=>n+estimateTokens(m.content)+estimateTokens(m.detail||{})+12,0);
     if (keptGroups.length && used + cost > budget) break;
     if (!keptGroups.length && used + cost > budget) {
-      const last = group[group.length - 1];
-      const allowance = Math.max(128,Math.floor((budget-used)/group.length));
+        const allowance = Math.max(128,Math.floor((budget-used)/group.length));
       for(const item of group){
         if(item.content && estimateTokens(item.content)>allowance){
           item.content=item.content.slice(0,allowance*3)+"\n[Context truncation: message exceeded available token budget]";
