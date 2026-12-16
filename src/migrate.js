@@ -27,7 +27,7 @@ export async function migrateLegacySecrets(db,env) {
       try{oauthCache=server.oauth_cache?JSON.parse(server.oauth_cache):null}catch{}
       const merged={...cfg};
       if(oauthCache&&!merged.cached)merged.cached=oauthCache;
-      const encrypted=await seal(merged,env.ENCRYPTION_KEY);
+      const encrypted=cfg.encrypted?cfg.encrypted:await seal(merged,env.ENCRYPTION_KEY);
       await saveMCP(db,{...server,auth_config:{encrypted},tools});
       count++;
     }
