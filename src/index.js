@@ -1,4 +1,4 @@
-import { initDB, addMessage, createSession, getMessages, getSession, listSessions, updateSession, getSetting, putSetting, listMCP, getMCP, deleteMCP, databaseUsage, cleanupOldLogs } from "./db.js";
+import { initDB, addMessage, createSession, claimSession, getMessages, getSession, listSessions, updateSession, getSetting, putSetting, listMCP, getMCP, deleteMCP, databaseUsage, cleanupOldLogs } from "./db.js";
 import { createSessionCookie, verifySessionCookie, getCookie, seal, unseal } from "./security.js";
 import { syncServer, setToolState, setServerState, removeServer, validateMCPUrl } from "./mcp.js";
 import { complete } from "./llm.js";
@@ -64,11 +64,16 @@ async function api(request,env,path) {
     const sessionId=b.session_id||await createSession(env.DB,message.slice(0,90),effort);
     const session=await getSession(env.DB,sessionId);
     if(!session)return json({error:"Session not found."},404);
-    if(session.status==="running")return json({error:"This conversation is already running. Wait for the current run to finish."},409);
+    if(!await claimSession(env.DB,sessionId))return json({error:"This conversation is already running. Wait for the current run to finish."},409);
     await addMessage(env.DB,sessionId,"user",message);
-    const instance=await env.AGENT_WORKFLOW.create({id:crypto.randomUUID(),params:{sessionId,effort}});
-    await updateSession(env.DB,sessionId,{status:"running",workflow_id:instance.id});
-    return json({accepted:true,session_id:sessionId,workflow_id:instance.id},202);
+    try {
+      const instance=await env.AGENT_WORKFLOW.create({id:crypto.randomUUID(),params:{sessionId,effort}});
+      await updateSession(env.DB,sessionId,{workflow_id:instance.id});
+      return json({accepted:true,session_id:sessionId,workflow_id:instance.id},202);
+    } catch(error) {
+      await updateSession(env.DB,sessionId,{status:"failed"});
+      throw error;
+    }
   }
   if(path==="/settings"&&request.method==="GET") {
     const llm=await getSetting(env.DB,"llm",null);
