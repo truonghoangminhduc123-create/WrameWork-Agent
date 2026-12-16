@@ -32,6 +32,10 @@ export async function createSession(db, title, effort) {
   return id;
 }
 export async function getSession(db, id) { return db.prepare("SELECT * FROM sessions WHERE id=?").bind(id).first(); }
+export async function claimSession(db,id) {
+  const r=await db.prepare("UPDATE sessions SET status='running',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status!='running'").bind(id).run();
+  return (r.meta?.changes||0)>0;
+}
 export async function updateSession(db, id, patch) {
   const allowed = ["status","workflow_id","title"];
   const set=[], vals=[];
