@@ -89,9 +89,10 @@ export async function saveSummary(db,id,summary,throughId) {
     .bind(id,summary,throughId||null).run();
 }
 export async function beginToolRun(db,key,sessionId,serverId,toolName) {
-  await db.prepare("INSERT OR IGNORE INTO tool_runs(idempotency_key,session_id,server_id,tool_name,status) VALUES(?,?,?,?,'running')")
+  const inserted=await db.prepare("INSERT OR IGNORE INTO tool_runs(idempotency_key,session_id,server_id,tool_name,status) VALUES(?,?,?,?,'running')")
     .bind(key,sessionId,serverId,toolName).run();
-  return db.prepare("SELECT * FROM tool_runs WHERE idempotency_key=?").bind(key).first();
+  const row=await db.prepare("SELECT * FROM tool_runs WHERE idempotency_key=?").bind(key).first();
+  return {...row,created:(inserted.meta?.changes||0)>0};
 }
 export async function finishToolRun(db,key,result,error=null) {
   await db.prepare("UPDATE tool_runs SET status=?,result=?,error=?,updated_at=CURRENT_TIMESTAMP WHERE idempotency_key=?")
