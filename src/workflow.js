@@ -97,9 +97,9 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           const existing=await beginToolRun(db,callKey,sessionId,descriptor.server_id,descriptor.name);
           let output;
           if(existing.status==="completed") output=existing.result||"";
-          else if(existing.status==="running") output="Tool execution status is uncertain after a previous interruption. It was not executed again to avoid duplicate side effects.";
+          else if(existing.status==="running" && !existing.created) output="Tool execution status is uncertain after a previous interruption. It was not executed again to avoid duplicate side effects.";
           else if(existing.status==="failed") output="Previous attempt failed and was not automatically repeated because the tool may have side effects. Error: "+(existing.error||"unknown");
-          else {
+          else if(existing.created) {
             try{
               output=await step.do("mcp-"+turn+"-"+i,()=>invokeTool(db,this.env,descriptor.server_id,descriptor.name,call.arguments||{}));
               await finishToolRun(db,callKey,output.text,null);
