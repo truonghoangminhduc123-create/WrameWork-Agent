@@ -197,7 +197,8 @@ function validateSchema(schema,value,path="arguments") {
   if(typeof value==="number"&&schema.minimum!=null&&value<schema.minimum)throw new Error(path+" is below the minimum.");
   if(typeof value==="number"&&schema.maximum!=null&&value>schema.maximum)throw new Error(path+" exceeds the maximum.");
 }
-\nexport async function invokeTool(db,env,serverId,toolName,args) {
+
+export async function invokeTool(db,env,serverId,toolName,args) {
   const server=await getMCP(db,serverId);
   if(!server||!server.enabled)throw new Error("MCP server is disabled or missing.");
   const tool=(server.tools||[]).find(t=>t.name===toolName&&t.enabled!==false);
