@@ -127,7 +127,7 @@ export async function syncServer(db,env,input) {
       ? await unseal(existing.auth_config.encrypted,env.ENCRYPTION_KEY)
       : existing.auth_config;
   }
-  const server={id,name:String(input.name||"MCP Server").slice(0,80),url,auth_type:input.auth_type||existing?.auth_type||"none",auth_config:authConfig||{},tools:[],enabled:input.enabled!==false};
+  const server={id,name:String(input.name||"MCP Server").slice(0,80),url,auth_type:input.auth_type||existing?.auth_type||"none",auth_config:authConfig||{},tools:[],enabled:input.enabled===undefined?(existing?!!existing.enabled:true):input.enabled!==false};
   if(!["none","bearer","oauth"].includes(server.auth_type))throw new Error("Unsupported MCP authentication type.");
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
