@@ -202,7 +202,9 @@ function validateSchema(schema,value,path="arguments") {
   if(!server||!server.enabled)throw new Error("MCP server is disabled or missing.");
   const tool=(server.tools||[]).find(t=>t.name===toolName&&t.enabled!==false);
   if(!tool)throw new Error("MCP tool is disabled or missing.");
-  validateSchema(tool.inputSchema,args||{});\n  const headers=await authHeaders(server,env);\n  let session=await getMCPSession(db,serverId);
+  validateSchema(tool.inputSchema,args||{});
+  const headers=await authHeaders(server,env);
+  let session=await getMCPSession(db,serverId);
   if(!session){await initialize(db,server,headers);session=await getMCPSession(db,serverId);}
   let result;
   try {
