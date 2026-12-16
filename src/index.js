@@ -3,6 +3,7 @@ import { createSessionCookie, verifySessionCookie, getCookie, seal, unseal } fro
 import { syncServer, setToolState, setServerState, removeServer, validateMCPUrl } from "./mcp.js";
 import { complete } from "./llm.js";
 import { HTML } from "./ui.js";
+import { migrateLegacySecrets } from "./migrate.js";
 export { AgentWorkflow } from "./workflow.js";
 
 const COOKIE="wramework_session";
@@ -11,8 +12,8 @@ let schemaPromise;
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const cookie=(value,maxAge=COOKIE_TTL)=>COOKIE+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
 
-async function ensureSchema(db) {
-  if(!schemaPromise) schemaPromise=initDB(db).catch(e=>{schemaPromise=null;throw e});
+async function ensureSchema(db,env) {
+  if(!schemaPromise) schemaPromise=(async()=>{await initDB(db);await migrateLegacySecrets(db,env)})().catch(e=>{schemaPromise=null;throw e});
   return schemaPromise;
 }
 async function bodyJSON(request) {
@@ -142,7 +143,7 @@ async function api(request,env,path) {
 export default {
   async fetch(request,env) {
     try {
-      await ensureSchema(env.DB);
+      await ensureSchema(env.DB,env);
       const url=new URL(request.url);
       if(url.pathname==="/"&&request.method==="GET")return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"same-origin"}});
       if(url.pathname==="/favicon.ico")return new Response(null,{status:204});
