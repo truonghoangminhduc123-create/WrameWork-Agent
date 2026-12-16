@@ -1,5 +1,5 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
-import { addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession, beginToolRun, finishToolRun } from "./db.js";
+import { addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession, beginToolRun, finishToolRun, cleanupOldLogs } from "./db.js";
 import { complete, summarize, estimateTokens } from "./llm.js";
 import { discoverTools, invokeTool } from "./mcp.js";
 import { unseal } from "./security.js";
