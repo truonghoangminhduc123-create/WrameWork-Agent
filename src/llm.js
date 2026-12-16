@@ -16,18 +16,37 @@ export function fitContext(messages, maxContext, reserve = 4096) {
   const budget = Math.max(2048, Number(maxContext || 32000) - reserve);
   const system = messages[0]?.role === "system" ? messages[0] : null;
   const tail = messages.slice(system ? 1 : 0);
-  const kept = [];
-  let used = system ? estimateTokens(system.content) : 0;
-  for (let i = tail.length - 1; i >= 0; i--) {
-    const item = tail[i];
-    const cost = estimateTokens(item.content) + estimateTokens(item.detail || {}) + 12;
-    if (kept.length && used + cost > budget) break;
-    kept.unshift(item);
-    used += cost;
+  const groups = [];
+  for (let i = 0; i < tail.length; i++) {
+    const group = [tail[i]];
+    if (tail[i].role === "assistant" && tail[i].detail?.tool_calls?.length) {
+      const ids = new Set(tail[i].detail.tool_calls.map(x => x.id));
+      while (i + 1 < tail.length && tail[i + 1].role === "tool" && ids.has(tail[i + 1].detail?.tool_call_id)) {
+        group.push(tail[++i]);
+      }
+    }
+    groups.push(group);
   }
-  return { messages: system ? [system, ...kept] : kept, estimatedTokens: used, budget, dropped: tail.length - kept.length };
+  const keptGroups = [];
+  let used = system ? estimateTokens(system.content) : 0;
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const group = groups[i];
+    const cost = group.reduce((n,m)=>n+estimateTokens(m.content)+estimateTokens(m.detail||{})+12,0);
+    if (keptGroups.length && used + cost > budget) break;
+    if (!keptGroups.length && used + cost > budget) {
+      const last = group[group.length - 1];
+      const allowance = Math.max(256,(budget-used)*2);
+      if (last && last.content && estimateTokens(last.content)>allowance) {
+        const chars = allowance*3;
+        last.content = last.content.slice(0,chars)+"\n[Context truncation: message exceeded available token budget]";
+      }
+    }
+    keptGroups.unshift(group);
+    used += Math.min(cost,budget);
+  }
+  const kept=keptGroups.flat();
+  return { messages: system ? [system, ...kept] : kept, estimatedTokens: used, budget, dropped: tail.length-kept.length };
 }
-
 function toOpenAIMessages(messages) {
   const out = [];
   for (const m of messages) {
