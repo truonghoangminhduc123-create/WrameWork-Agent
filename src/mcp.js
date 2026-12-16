@@ -121,7 +121,13 @@ export async function syncServer(db,env,input) {
   const id=input.id||crypto.randomUUID();
   const url=validateMCPUrl(input.url,env.MCP_ALLOWED_HOSTS);
   const existing=await getMCP(db,id);
-  const server={id,name:String(input.name||"MCP Server").slice(0,80),url,auth_type:input.auth_type||"none",auth_config:input.auth_config||{},tools:[],enabled:input.enabled!==false};
+  let authConfig=input.auth_config;
+  if((!authConfig || !Object.keys(authConfig).length) && existing && (input.auth_type||existing.auth_type)===existing.auth_type){
+    authConfig=existing.auth_config?.encrypted
+      ? await unseal(existing.auth_config.encrypted,env.ENCRYPTION_KEY)
+      : existing.auth_config;
+  }
+  const server={id,name:String(input.name||"MCP Server").slice(0,80),url,auth_type:input.auth_type||existing?.auth_type||"none",auth_config:authConfig||{},tools:[],enabled:input.enabled!==false};
   if(!["none","bearer","oauth"].includes(server.auth_type))throw new Error("Unsupported MCP authentication type.");
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
