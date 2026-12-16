@@ -61,6 +61,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
     let totalCalls=0;
     try {
       const db=this.env.DB;
+      await cleanupOldLogs(db);
       const stored=await getSetting(db,"llm",null);
       if(!stored?.api_key_box)throw new Error("AI provider is not configured. Open Settings and save an API key.");
       const config={...stored,api_key:await unseal(stored.api_key_box,this.env.ENCRYPTION_KEY)};
