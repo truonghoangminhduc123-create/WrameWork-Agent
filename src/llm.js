@@ -175,7 +175,8 @@ async function gemini(config, base, messages, tools, effort) {
   const system = messages.find(m=>m.role==="system")?.content || "";
   const body = { systemInstruction:{parts:[{text:system}]}, contents:geminiContents(messages.filter(m=>m.role!=="system")) };
   if (tools.length) body.tools=[{functionDeclarations:geminiToolDefs(tools)}];
-  body.generationConfig={maxOutputTokens:Number(config.max_output_tokens||4096)};\n  if (config.supports_thinking) body.generationConfig.thinkingConfig={thinkingBudget:EFFORT[effort]||EFFORT.medium};
+  body.generationConfig={maxOutputTokens:Number(config.max_output_tokens||4096)};
+  if (config.supports_thinking) body.generationConfig.thinkingConfig={thinkingBudget:EFFORT[effort]||EFFORT.medium};
   const response = await fetch(url+(url.includes("?")?"&":"?")+"key="+encodeURIComponent(config.api_key), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), signal:AbortSignal.timeout(Number(config.timeout_ms||90000)) });
   const data = await readResponse(response);
   const parts=data.candidates?.[0]?.content?.parts||[];
