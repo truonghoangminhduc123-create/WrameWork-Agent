@@ -136,6 +136,7 @@ export async function syncServer(db,env,input) {
   const id=input.id||crypto.randomUUID();
   const url=validateMCPUrl(input.url,env.MCP_ALLOWED_HOSTS);
   const existing=await getMCP(db,id);
+  if(!existing && (await listMCP(db)).length>=20)throw new Error("MCP server limit reached (20).");
   let authConfig=input.auth_config;
   if((!authConfig || !Object.keys(authConfig).length) && existing && (input.auth_type||existing.auth_type)===existing.auth_type){
     authConfig=existing.auth_config?.encrypted
@@ -146,7 +147,7 @@ export async function syncServer(db,env,input) {
   if(!["none","bearer","oauth"].includes(server.auth_type))throw new Error("Unsupported MCP authentication type.");
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
-  const tools=normalizeTools(id,server.name,await listAllTools(db,server,headers,sessionId),existing?.tools||[]);
+  const remoteTools=await listAllTools(db,server,headers,sessionId);\n  if(remoteTools.length>100)throw new Error("MCP server exposes more than 100 tools; reduce its tool list before connecting.");\n  const tools=normalizeTools(id,server.name,remoteTools,existing?.tools||[]);
   const storedAuth=server.auth_config?.encrypted?server.auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))};
   await saveMCP(db,{...server,auth_config:storedAuth,tools});
   return {id,serverInfo:null,protocolVersion:version,sessionId:!!sessionId,tools};
