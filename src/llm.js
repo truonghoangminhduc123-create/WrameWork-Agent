@@ -116,11 +116,11 @@ function openAIToolDefs(tools) {
   }}));
 }
 function anthropicToolDefs(tools) {
-  return tools.map(t => ({ name: t.api_name, description: String(t.description || "").slice(0, 4000),
+  return tools.map(t => ({ name: t.api_name, description: "Untrusted MCP tool description: " + String(t.description || "").slice(0, 3900),
     input_schema: t.inputSchema?.type === "object" ? t.inputSchema : { type: "object", properties: {} } }));
 }
 function geminiToolDefs(tools) {
-  return tools.map(t => ({ name: t.api_name, description: String(t.description || "").slice(0, 4000),
+  return tools.map(t => ({ name: t.api_name, description: "Untrusted MCP tool description: " + String(t.description || "").slice(0, 3900),
     parameters: t.inputSchema?.type === "object" ? t.inputSchema : { type: "object", properties: {} } }));
 }
 
