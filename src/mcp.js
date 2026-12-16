@@ -147,7 +147,9 @@ export async function syncServer(db,env,input) {
   if(!["none","bearer","oauth"].includes(server.auth_type))throw new Error("Unsupported MCP authentication type.");
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
-  const remoteTools=await listAllTools(db,server,headers,sessionId);\n  if(remoteTools.length>100)throw new Error("MCP server exposes more than 100 tools; reduce its tool list before connecting.");\n  const tools=normalizeTools(id,server.name,remoteTools,existing?.tools||[]);
+  const remoteTools=await listAllTools(db,server,headers,sessionId);
+  if(remoteTools.length>100)throw new Error("MCP server exposes more than 100 tools; reduce its tool list before connecting.");
+  const tools=normalizeTools(id,server.name,remoteTools,existing?.tools||[]);
   const storedAuth=server.auth_config?.encrypted?server.auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))};
   await saveMCP(db,{...server,auth_config:storedAuth,tools});
   return {id,serverInfo:null,protocolVersion:version,sessionId:!!sessionId,tools};
