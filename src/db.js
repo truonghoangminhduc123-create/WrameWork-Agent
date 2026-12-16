@@ -103,14 +103,20 @@ export async function finishToolRun(db,key,result,error=null) {
     .bind(error?"failed":"completed",result==null?null:String(result),error?String(error):null,key).run();
 }
 export async function databaseUsage(db) {
-  const count=await db.prepare("PRAGMA page_count").first(), size=await db.prepare("PRAGMA page_size").first();
-  const bytes=Number(count?.page_count||0)*Number(size?.page_size||0);
-  return {bytes,limitBytes:500*1024*1024,percent:Math.min(100,bytes/(500*1024*1024)*100),note:"SQLite page estimate; not a billing meter."};
+  try {
+    const count=await db.prepare("PRAGMA page_count").first(), size=await db.prepare("PRAGMA page_size").first();
+    const bytes=Number(count?.page_count||0)*Number(size?.page_size||0);
+    return {bytes,limitBytes:500*1024*1024,percent:Math.min(100,bytes/(500*1024*1024)*100),available:true,note:"SQLite page estimate; not a billing meter."};
+  } catch {
+    return {bytes:null,limitBytes:500*1024*1024,percent:null,available:false,note:"This D1 environment did not expose SQLite page statistics."};
+  }
 }
 export async function cleanupOldLogs(db) {
   const usage=await databaseUsage(db);
-  if(usage.percent<85)return {deleted:0,usage};
-  const r=await db.prepare("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE role IN ('event','tool') ORDER BY created_at ASC LIMIT 1000)").run();
-  return {deleted:r.meta?.changes||0,usage:await databaseUsage(db)};
+  if(!usage.available||usage.percent<85)return {deleted:0,usage};
+  const messages=await db.prepare("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE role IN ('event','tool') ORDER BY created_at ASC LIMIT 1000)").run();
+  const runs=await db.prepare("DELETE FROM tool_runs WHERE status!='running' AND created_at < datetime('now','-30 days')").run();
+  return {deleted:(messages.meta?.changes||0)+(runs.meta?.changes||0),usage:await databaseUsage(db)};
 }
+
 function safeJSON(v){try{return v?JSON.parse(v):null}catch{return null}}
