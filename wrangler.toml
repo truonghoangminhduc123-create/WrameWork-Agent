@@ -1,0 +1,17 @@
+name = "wramework-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wramework-ai"
+database_id = "893c8f02-22d4-44f5-bc12-ef832f37292a"
+
+[[workflows]]
+name = "wramework-agent"
+binding = "AGENT_WORKFLOW"
+class_name = "AgentWorkflow"
