@@ -32,9 +32,9 @@ async function makeContext(db,sessionId,system,config) {
   }
   let unsummarized=all.slice(start);
   const estimated=all.reduce((n,m)=>n+estimateTokens(m.content)+estimateTokens(m.detail||{}),0);
-  const threshold=Math.max(24,Math.floor((Number(config.max_context)||32000)/1500));
-  if(unsummarized.length>threshold || estimated>Number(config.max_context||32000)*1.25){
-    const cut=Math.max(1,unsummarized.length-KEEP_RECENT_MESSAGES);
+  const threshold=Math.max(8,Number(config.summary_after_messages)||24);
+  if(config.auto_summarize!==false && (unsummarized.length>threshold || estimated>Number(config.max_context||32000)*1.25)){
+    const keep=Math.max(4,Number(config.keep_recent_messages)||KEEP_RECENT_MESSAGES);\n    const cut=Math.max(1,unsummarized.length-keep);
     const segment=unsummarized.slice(0,cut);
     if(segment.length){
       const next=await summarize(config,segment,summaryRow?.summary||"");
