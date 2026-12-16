@@ -1,90 +1,158 @@
-import { getMCP, saveOAuthCache, saveMCP } from "./db.js";
+import { getMCP, listMCP, saveMCP, deleteMCP, getMCPSession, setMCPSession } from "./db.js";
+import { unseal } from "./security.js";
 
-const MCP_VERSION = "2025-06-18";
-const MAX_TOOL_OUTPUT = 50 * 1024;
+const PROTOCOL = "2025-06-18";
+const MAX_RESULT_BYTES = 50 * 1024;
+const MAX_PAGES = 20;
 
-function truncate(value) {
-  const text = typeof value === "string" ? value : JSON.stringify(value);
-  if (new TextEncoder().encode(text).length <= MAX_TOOL_OUTPUT) return text;
-  let out = text;
-  while (new TextEncoder().encode(out).length > MAX_TOOL_OUTPUT - 64) out = out.slice(0, Math.floor(out.length * 0.9));
-  return out + "\n[Truncated: MCP result exceeded 50 KB]";
+export function validateMCPUrl(value, allowedHosts = "") {
+  let u;
+  try { u = new URL(value); } catch { throw new Error("MCP URL is invalid."); }
+  if (u.protocol !== "https:") throw new Error("MCP endpoints must use HTTPS Streamable HTTP.");
+  if (u.username || u.password) throw new Error("Do not embed credentials in the MCP URL.");
+  const host = u.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
+      /^(127\.|10\.|192\.168\.|169\.254\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host === "::1" || host === "[::1]" || host === "0.0.0.0") throw new Error("Private and loopback MCP destinations are blocked.");
+  const allow = String(allowedHosts||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if (allow.length && !allow.some(x=>host===x || host.endsWith("."+x))) throw new Error("MCP hostname is not in MCP_ALLOWED_HOSTS.");
+  return u.toString();
 }
 
-async function oauthToken(db, server) {
-  const cfg = server.auth_config || {};
-  const cached = server.oauth_cache;
-  if (cached?.access_token && cached.expires_at > Date.now() + 30000) return cached.access_token;
-  if (!cfg.token_url || !cfg.client_id || !cfg.client_secret) throw new Error("OAuth configuration is incomplete");
-  const body = new URLSearchParams({ grant_type: "client_credentials", client_id: cfg.client_id, client_secret: cfg.client_secret });
-  if (cfg.scope) body.set("scope", cfg.scope);
-  const response = await fetch(cfg.token_url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body, signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error("OAuth token endpoint returned HTTP " + response.status);
-  const data = await response.json();
-  if (!data.access_token) throw new Error("OAuth response did not contain access_token");
-  await saveOAuthCache(db, server.id, { access_token: data.access_token, expires_at: Date.now() + Number(data.expires_in || 3600) * 1000 });
-  return data.access_token;
+function bounded(value) {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? {});
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= MAX_RESULT_BYTES) return text;
+  return new TextDecoder().decode(bytes.slice(0,MAX_RESULT_BYTES)) + "\n[Output truncated at 50 KB]";
 }
-
-async function headersFor(db, server) {
-  const headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": MCP_VERSION };
-  if (server.auth_type === "bearer" && server.auth_config?.token) headers.Authorization = "Bearer " + server.auth_config.token;
-  if (server.auth_type === "oauth") headers.Authorization = "Bearer " + await oauthToken(db, server);
+async function parseResponse(response) {
+  if (response.status === 202 || response.status === 204) return null;
+  const type = response.headers.get("content-type")||"";
+  if (type.includes("application/json")) return response.json();
+  if (type.includes("text/event-stream")) {
+    const text=await response.text();
+    const events=text.split(/\r?\n\r?\n/);
+    const parsed=[];
+    for(const event of events){
+      const data=event.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trim()).join("\n");
+      if(data && data!=="[DONE]"){try{parsed.push(JSON.parse(data))}catch{}}
+    }
+    if(!parsed.length) throw new Error("MCP returned an empty Streamable HTTP event stream.");
+    return parsed.findLast?.(x=>x?.id!==undefined) || parsed[parsed.length-1];
+  }
+  const text=await response.text();
+  if(!text) return null;
+  try{return JSON.parse(text)}catch{throw new Error("Unexpected MCP response content type: "+type)}
+}
+async function authHeaders(server, env) {
+  const headers={ "Content-Type":"application/json", Accept:"application/json, text/event-stream", "MCP-Protocol-Version":PROTOCOL };
+  let cfg=server.auth_config||{};
+  if(cfg.encrypted) cfg=await unseal(cfg.encrypted,env.ENCRYPTION_KEY)||{};
+  if(server.auth_type==="bearer" && cfg.token) headers.Authorization="Bearer "+cfg.token;
+  if(server.auth_type==="oauth"){
+    if(cfg.cached?.access_token && cfg.cached.expires_at>Date.now()+30000) headers.Authorization="Bearer "+cfg.cached.access_token;
+    else {
+      if(!cfg.token_url||!cfg.client_id||!cfg.client_secret) throw new Error("OAuth client-credentials settings are incomplete.");
+      const tokenUrl=validateMCPUrl(cfg.token_url,env.MCP_ALLOWED_HOSTS);
+      const body=new URLSearchParams({grant_type:"client_credentials",client_id:cfg.client_id,client_secret:cfg.client_secret});
+      if(cfg.scope)body.set("scope",cfg.scope);
+      const r=await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,signal:AbortSignal.timeout(20000)});
+      const d=await parseResponse(r);
+      if(!r.ok||!d?.access_token)throw new Error("OAuth token request failed (HTTP "+r.status+").");
+      cfg.cached={access_token:d.access_token,expires_at:Date.now()+Number(d.expires_in||3600)*1000};
+      const sealed=await import("./security.js").then(m=>m.seal({ ...cfg, cached:cfg.cached },env.ENCRYPTION_KEY));
+      await saveMCP(env.DB,{...server,auth_config:{encrypted:sealed}});
+      headers.Authorization="Bearer "+d.access_token;
+    }
+  }
   return headers;
 }
-
-async function parseMCPResponse(response) {
-  const type = response.headers.get("content-type") || "";
-  if (type.includes("text/event-stream")) {
-    const text = await response.text();
-    const dataLines = text.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim());
-    const payloads = dataLines.filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
-    if (!payloads.length) throw new Error("MCP SSE response contained no JSON data");
-    return payloads[payloads.length - 1];
+async function postRPC(db,server,headers,method,params={},requestId=1,sessionId=null) {
+  const h={...headers};
+  if(sessionId)h["MCP-Session-Id"]=sessionId;
+  const response=await fetch(server.url,{method:"POST",headers:h,body:JSON.stringify({jsonrpc:"2.0",id:requestId,method,params}),signal:AbortSignal.timeout(45000)});
+  if(response.status===404 && sessionId) {
+    await setMCPSession(db,server.id,null,PROTOCOL);
+    throw Object.assign(new Error("MCP session expired. Reconnect this server and retry."),{retryable:false});
   }
-  return response.json();
+  if(!response.ok) throw Object.assign(new Error("MCP "+method+" failed with HTTP "+response.status),{status:response.status,retryable:response.status===429||response.status>=500});
+  const data=await parseResponse(response);
+  if(data?.error)throw new Error(data.error.message||"MCP JSON-RPC error");
+  return {result:data?.result??null,sessionId:response.headers.get("MCP-Session-Id")||sessionId};
+}
+async function initialize(db,server,headers) {
+  const init=await postRPC(db,server,headers,"initialize",{protocolVersion:PROTOCOL,capabilities:{},clientInfo:{name:"WrameWork-Agent",version:"2.0.0"}},crypto.randomUUID());
+  const version=init.result?.protocolVersion||PROTOCOL;
+  const sessionId=init.sessionId;
+  await setMCPSession(db,server.id,sessionId,version);
+  const h={...headers,"MCP-Protocol-Version":version};
+  const notifyHeaders={...h};
+  if(sessionId)notifyHeaders["MCP-Session-Id"]=sessionId;
+  const n=await fetch(server.url,{method:"POST",headers:notifyHeaders,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}),signal:AbortSignal.timeout(15000)});
+  if(!n.ok && n.status!==202 && n.status!==204) throw new Error("MCP initialized notification failed (HTTP "+n.status+").");
+  return {sessionId,version};
+}
+async function listAllTools(db,server,headers,sessionId) {
+  const all=[]; let cursor;
+  for(let page=0;page<MAX_PAGES;page++){
+    const params=cursor?{cursor}:{};
+    const r=await postRPC(db,server,headers,"tools/list",params,crypto.randomUUID(),sessionId);
+    all.push(...(r.result?.tools||[]));
+    cursor=r.result?.nextCursor;
+    if(!cursor)return all;
+  }
+  throw new Error("MCP tools/list exceeded pagination limit.");
+}
+function safeToolName(serverId,name) {
+  const prefix="mcp_"+serverId.replace(/[^a-zA-Z0-9]/g,"").slice(0,10)+"_";
+  const clean=String(name).replace(/[^a-zA-Z0-9_-]/g,"_");
+  return (prefix+clean).slice(0,64);
+}
+function normalizeTools(serverId,serverName,tools,oldTools=[]) {
+  const old=new Map(oldTools.map(t=>[t.name,t]));
+  return tools.map(t=>({
+    name:t.name,api_name:safeToolName(serverId,t.name),description:String(t.description||"").slice(0,4000),
+    inputSchema:t.inputSchema?.type==="object"?t.inputSchema:{type:"object",properties:{}},
+    enabled:old.has(t.name)?old.get(t.name).enabled!==false:true,server_name:serverName
+  }));
 }
 
-async function rpc(server, headers, method, params = {}, id = 1, sessionId = null) {
-  const h = { ...headers };
-  if (sessionId) h["MCP-Session-Id"] = sessionId;
-  const response = await fetch(server.url, { method: "POST", headers: h, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }), signal: AbortSignal.timeout(45000) });
-  if (!response.ok) throw new Error("MCP HTTP " + response.status + " for " + method);
-  const data = await parseMCPResponse(response);
-  if (data.error) throw new Error(data.error.message || "MCP JSON-RPC error");
-  return { result: data.result, sessionId: response.headers.get("MCP-Session-Id") || sessionId };
+export async function syncServer(db,env,input) {
+  const id=input.id||crypto.randomUUID();
+  const url=validateMCPUrl(input.url,env.MCP_ALLOWED_HOSTS);
+  const existing=await getMCP(db,id);
+  const server={id,name:String(input.name||"MCP Server").slice(0,80),url,auth_type:input.auth_type||"none",auth_config:input.auth_config||{},tools:[],enabled:input.enabled!==false};
+  if(!["none","bearer","oauth"].includes(server.auth_type))throw new Error("Unsupported MCP authentication type.");
+  const headers=await authHeaders(server,env);
+  const {sessionId,version}=await initialize(db,server,headers);
+  const tools=normalizeTools(id,server.name,await listAllTools(db,server,headers,sessionId),existing?.tools||[]);
+  await saveMCP(db,{...server,auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))},tools});
+  return {id,serverInfo:null,protocolVersion:version,sessionId:!!sessionId,tools};
 }
-
-export async function syncTools(db, serverInput) {
-  const server = { ...serverInput, id: serverInput.id || crypto.randomUUID() };
-  if (!server.url?.startsWith("https://")) throw new Error("MCP endpoint must use HTTPS");
-  const headers = await headersFor(db, server);
-  const init = await rpc(server, headers, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "WrameWork AI", version: "1.0.0" } }, 1);
-  const sessionId = init.sessionId;
-  const h = { ...headers, "MCP-Protocol-Version": init.result?.protocolVersion || MCP_VERSION };
-  const listed = await rpc(server, h, "tools/list", {}, 2, sessionId);
-  const tools = (listed.result?.tools || []).map(tool => ({ name: tool.name, description: tool.description || "", inputSchema: tool.inputSchema || { type: "object", properties: {} }, enabled: true }));
-  await saveMCP(db, { ...server, tools });
-  return { id: server.id, serverInfo: init.result?.serverInfo || null, tools };
-}
-
-export async function callMCPTool(db, serverId, toolName, args) {
-  const server = await getMCP(db, serverId);
-  if (!server || !server.enabled) throw new Error("MCP server is missing or disabled");
-  const tool = (server.tools || []).find(t => t.name === toolName && t.enabled !== false);
-  if (!tool) throw new Error("Tool is unavailable or disabled: " + toolName);
-  const headers = await headersFor(db, server);
-  const result = await rpc(server, headers, "tools/call", { name: toolName, arguments: args || {} }, Date.now() % 100000000);
-  return truncate(result.result?.content ?? result.result ?? {});
-}
-
 export async function discoverTools(db) {
-  const { results = [] } = await db.prepare("SELECT id,name,tools_json FROM mcp_servers WHERE enabled=1").all();
-  const all = [];
-  for (const row of results) {
-    let tools = [];
-    try { tools = JSON.parse(row.tools_json || "[]"); } catch {}
-    for (const tool of tools) if (tool.enabled !== false) all.push({ ...tool, server_id: row.id, server_name: row.name });
-  }
-  return all;
+  const servers=await listMCP(db);
+  return servers.filter(s=>s.enabled).flatMap(s=>(s.tools||[]).filter(t=>t.enabled!==false).map(t=>({...t,server_id:s.id,server_name:s.name})));
+}
+export async function setToolState(db,serverId,toolName,enabled) {
+  const s=await getMCP(db,serverId); if(!s)throw new Error("MCP server not found.");
+  let found=false;
+  s.tools=(s.tools||[]).map(t=>{if(t.name===toolName){found=true;return {...t,enabled:!!enabled}}return t});
+  if(!found)throw new Error("Tool not found.");
+  await saveMCP(db,s);
+}
+export async function setServerState(db,serverId,enabled) {
+  const s=await getMCP(db,serverId);if(!s)throw new Error("MCP server not found.");
+  await saveMCP(db,{...s,enabled:!!enabled});
+}
+export async function removeServer(db,id){await deleteMCP(db,id)}
+export async function invokeTool(db,env,serverId,toolName,args) {
+  const server=await getMCP(db,serverId);
+  if(!server||!server.enabled)throw new Error("MCP server is disabled or missing.");
+  const tool=(server.tools||[]).find(t=>t.name===toolName&&t.enabled!==false);
+  if(!tool)throw new Error("MCP tool is disabled or missing.");
+  const headers=await authHeaders(server,env);
+  const session=await getMCPSession(db,serverId);
+  if(!session?.session_id)throw new Error("MCP session is missing. Reconnect this server from Settings.");
+  const result=await postRPC(db,server,headers,"tools/call",{name:toolName,arguments:args||{}},crypto.randomUUID(),session.session_id);
+  return {text:bounded(result.result?.content??result.result??{}),isError:!!result.result?.isError};
 }
