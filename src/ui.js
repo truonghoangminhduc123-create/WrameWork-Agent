@@ -15,7 +15,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}.btn{border:1px 
 <div class="field full"><label>BASE URL</label><input id="base_url" placeholder="https://api.openai.com/v1"></div>
 <div class="field full"><label>API KEY</label><input id="api_key" type="password" placeholder="Enter key; blank keeps saved key"></div>
 <div class="field"><label>MAX CONTEXT TOKENS</label><input id="max_context" type="number" min="2048" max="1000000" value="32000"></div>
-<div class="field"><label>OUTPUT / REASONING RESERVE</label><input id="output_reserve" type="number" min="1024" max="32000" value="4096"></div>\n<div class="field"><label>MAX OUTPUT TOKENS</label><input id="max_output_tokens" type="number" min="512" max="32000" value="4096"></div>
+<div class="field"><label>OUTPUT / REASONING RESERVE</label><input id="output_reserve" type="number" min="1024" max="32000" value="4096"></div>
+<div class="field"><label>MAX OUTPUT TOKENS</label><input id="max_output_tokens" type="number" min="512" max="32000" value="4096"></div>
 <div class="field"><label>TEMPERATURE</label><input id="temperature" type="number" min="0" max="2" step=".1" value=".2"></div>
 <div class="field"><label>REQUEST TIMEOUT (MS)</label><input id="timeout_ms" type="number" min="10000" max="180000" value="90000"></div>
 <div class="field full"><label>SYSTEM PROMPT</label><textarea id="system_prompt" rows="4" placeholder="Define the agent's role, constraints and preferred behavior."></textarea></div>
