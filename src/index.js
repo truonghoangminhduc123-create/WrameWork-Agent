@@ -145,7 +145,7 @@ export default {
     try {
       await ensureSchema(env.DB,env);
       const url=new URL(request.url);
-      if(url.pathname==="/"&&request.method==="GET")return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"same-origin"}});
+      if(url.pathname==="/"&&request.method==="GET")return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"same-origin","X-Frame-Options":"DENY","Permissions-Policy":"camera=(),microphone=(),geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
       if(url.pathname==="/favicon.ico")return new Response(null,{status:204});
       if(url.pathname==="/api/health")return json({ok:true,service:"WrameWork-Agent"});
       if(url.pathname.startsWith("/api/"))return await api(request,env,url.pathname.slice(4));
