@@ -38,7 +38,7 @@ async function makeContext(db,sessionId,system,config) {
     const cut=Math.max(1,unsummarized.length-keep);
     const segment=unsummarized.slice(0,cut);
     if(segment.length){
-      const next=await summarize(config,segment,summaryRow?.summary||"");
+      const next=(await summarize(config,segment,summaryRow?.summary||"")).slice(0,12000);
       if(next){
         await saveSummary(db,sessionId,next,segment[segment.length-1].id);
         summaryRow={summary:next,through_message_id:segment[segment.length-1].id};
@@ -62,7 +62,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
     let totalCalls=0;
     try {
       const db=this.env.DB;
-      await cleanupOldLogs(db);
+      await cleanupOldLogs(db).catch(()=>null);
       const stored=await getSetting(db,"llm",null);
       if(!stored?.api_key_box)throw new Error("AI provider is not configured. Open Settings and save an API key.");
       const config={...stored,api_key:await unseal(stored.api_key_box,this.env.ENCRYPTION_KEY)};
@@ -107,17 +107,16 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           else if(existing.status==="failed") output="Previous attempt failed and was not automatically repeated because the tool may have side effects. Error: "+(existing.error||"unknown");
           else if(existing.created) {
             try{
-              output=await step.do("mcp-"+turn+"-"+i,()=>invokeTool(db,this.env,descriptor.server_id,descriptor.name,call.arguments||{}));
-              await finishToolRun(db,callKey,output.text,null);
-              if(output.isError) output="MCP tool reported an error: "+output.text;
-              else output=output.text;
+              const result=await step.do("mcp-"+turn+"-"+i,()=>invokeTool(db,this.env,descriptor.server_id,descriptor.name,call.arguments||{}));
+              output=result.isError?"MCP tool reported an error: "+result.text:result.text;
+              await finishToolRun(db,callKey,output,null);
             }catch(error){
               await finishToolRun(db,callKey,null,error.message);
               output="Tool execution failed: "+error.message;
             }
           }
           await step.do("save-tool-result-"+turn+"-"+i,()=>addMessage(db,sessionId,"tool",String(output),{
-            tool_call_id:call.id,api_name:call.api_name,name:descriptor.name,server_id:descriptor.server_id,is_error:String(output).startsWith("Tool execution failed:")
+            tool_call_id:call.id,api_name:call.api_name,name:descriptor.name,server_id:descriptor.server_id,is_error:String(output).startsWith("Tool execution failed:")||String(output).startsWith("MCP tool reported an error:")
           }));
         }
         if(answer.tool_calls.length>MAX_TOOL_CALLS_PER_TURN)await addMessage(db,sessionId,"event","Some tool calls were skipped because the per-turn limit is "+MAX_TOOL_CALLS_PER_TURN+".");
