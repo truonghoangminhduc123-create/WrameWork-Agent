@@ -61,7 +61,9 @@ async function authHeaders(server, env) {
       if(!r.ok||!d?.access_token)throw new Error("OAuth token request failed (HTTP "+r.status+").");
       cfg.cached={access_token:d.access_token,expires_at:Date.now()+Number(d.expires_in||3600)*1000};
       const sealed=await import("./security.js").then(m=>m.seal({ ...cfg, cached:cfg.cached },env.ENCRYPTION_KEY));
-      server.auth_config={encrypted:sealed};\n      await saveMCP(env.DB,server);\n      headers.Authorization="Bearer "+d.access_token;
+      server.auth_config={encrypted:sealed};
+      await saveMCP(env.DB,server);
+      headers.Authorization="Bearer "+d.access_token;
     }
   }
   return headers;
@@ -131,7 +133,8 @@ export async function syncServer(db,env,input) {
   const headers=await authHeaders(server,env);
   const {sessionId,version}=await initialize(db,server,headers);
   const tools=normalizeTools(id,server.name,await listAllTools(db,server,headers,sessionId),existing?.tools||[]);
-  const storedAuth=server.auth_config?.encrypted?server.auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))};\n  await saveMCP(db,{...server,auth_config:storedAuth,tools});
+  const storedAuth=server.auth_config?.encrypted?server.auth_config:{encrypted:await import("./security.js").then(m=>m.seal(server.auth_config,env.ENCRYPTION_KEY))};
+  await saveMCP(db,{...server,auth_config:storedAuth,tools});
   return {id,serverInfo:null,protocolVersion:version,sessionId:!!sessionId,tools};
 }
 export async function discoverTools(db) {
