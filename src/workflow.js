@@ -73,13 +73,13 @@ export class AgentWorkflow extends WorkflowEntrypoint {
         const context=await makeContext(db,sessionId,system,config);
         const answer=await step.do("llm-turn-"+turn,{retries:{limit:0}},()=>withRetry(()=>complete(config,context,tools,effort),3));
         if(!answer.tool_calls?.length){
-          await step.do("save-final-"+turn,()=>addMessage(db,sessionId,"assistant",answer.content||"(No text response.)",{usage:answer.usage||null}));
+          await step.do("save-final-"+turn,()=>addMessage(db,sessionId,"assistant",answer.content||"(No text response.)",{usage:answer.usage||null,provider_state:answer.provider_state||null}));
           await updateSession(db,sessionId,{status:"completed"});
           return {status:"completed",turns:turn,toolCalls:totalCalls};
         }
         const validCalls=answer.tool_calls.slice(0,MAX_TOOL_CALLS_PER_TURN);
         const assistantMessageId=await step.do("save-tool-plan-"+turn,()=>addMessage(db,sessionId,"assistant",answer.content||"",{
-          tool_calls:validCalls.map(c=>({id:c.id,api_name:c.api_name,arguments:c.arguments||{}}))
+          tool_calls:validCalls.map(c=>({id:c.id,api_name:c.api_name,arguments:c.arguments||{}})),provider_state:answer.provider_state||null
         }));
         if(answer.content)await addMessage(db,sessionId,"event",answer.content);
         for(let i=0;i<validCalls.length;i++){
