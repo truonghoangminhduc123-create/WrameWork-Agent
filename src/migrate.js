@@ -21,13 +21,14 @@ export async function migrateLegacySecrets(db,env) {
   }
   for(const server of await listMCP(db)){
     const cfg=server.auth_config||{};
-    if(!cfg.encrypted){
+    const tools=(server.tools||[]).map(t=>({...t,api_name:t.api_name||("mcp_"+server.id.replace(/[^a-zA-Z0-9]/g,"").slice(0,10)+"_"+String(t.name).replace(/[^a-zA-Z0-9_-]/g,"_")).slice(0,64),enabled:t.enabled!==false}));
+    if(!cfg.encrypted || tools.some((t,i)=>t.api_name!==(server.tools||[])[i]?.api_name)){
       let oauthCache=null;
       try{oauthCache=server.oauth_cache?JSON.parse(server.oauth_cache):null}catch{}
       const merged={...cfg};
       if(oauthCache&&!merged.cached)merged.cached=oauthCache;
       const encrypted=await seal(merged,env.ENCRYPTION_KEY);
-      await saveMCP(db,{...server,auth_config:{encrypted}});
+      await saveMCP(db,{...server,auth_config:{encrypted},tools});
       count++;
     }
   }
