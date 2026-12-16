@@ -78,13 +78,17 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           await updateSession(db,sessionId,{status:"completed"});
           return {status:"completed",turns:turn,toolCalls:totalCalls};
         }
-        const validCalls=answer.tool_calls.slice(0,MAX_TOOL_CALLS_PER_TURN);
+        const validCalls=answer.tool_calls.slice(0,100);
         const assistantMessageId=await step.do("save-tool-plan-"+turn,()=>addMessage(db,sessionId,"assistant",answer.content||"",{
           tool_calls:validCalls.map(c=>({id:c.id,api_name:c.api_name,arguments:c.arguments||{}})),provider_state:answer.provider_state||null
         }));
         if(answer.content)await addMessage(db,sessionId,"event",answer.content);
         for(let i=0;i<validCalls.length;i++){
           const call=validCalls[i];
+          if(i>=MAX_TOOL_CALLS_PER_TURN){
+            await addMessage(db,sessionId,"tool","Tool call skipped: per-turn execution limit reached.",{tool_call_id:call.id,api_name:call.api_name,is_error:true});
+            continue;
+          }
           const descriptor=byApiName.get(call.api_name);
           const callKey=assistantMessageId+":"+call.id;
           if(!descriptor){
