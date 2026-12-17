@@ -4,7 +4,7 @@ import {
   AssistantRuntimeProvider, useLocalRuntime,
   ThreadPrimitive, MessagePrimitive, ComposerPrimitive, AuiIf, ErrorPrimitive
 } from "@assistant-ui/react";
-import { Plus, PanelLeftClose, PanelLeftOpen, Settings2, Server, Cpu, MessageSquare, Send, Square, ChevronDown, Trash2, Check, X, RefreshCw, LogOut, Database, Wrench, Bot, Sparkles, Menu } from "lucide-react";
+import { Plus, PanelLeftClose, PanelLeftOpen, Settings2, Server, Cpu, MessageSquare, Send, Square, ChevronDown, SlidersHorizontal, Trash2, Check, X, RefreshCw, LogOut, Database, Wrench, Bot, Sparkles, Menu } from "lucide-react";
 import "./style.css";
 
 const api = async (path, options = {}) => {
@@ -38,7 +38,7 @@ function Login({ onLogin }) {
   </form></main>;
 }
 
-function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onSessionCreated, onRunFinished }) {
+function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, setProviderId, effort, setEffort, onSessionCreated, onRunFinished }) {
   const sessionRef = useRef(sessionId);
   const runtimeRef = useRef(null);
   const callbacksRef = useRef({ onSessionCreated, onRunFinished });
@@ -95,14 +95,14 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
         </ThreadPrimitive.Viewport>
         <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
           <ComposerPrimitive.Input placeholder="Message WrameWork-Agent…" className="composer-input" rows={1}/>
-          <div className="composer-bottom"><span className="composer-hint">Enter to send · Shift + Enter for new line</span><div className="composer-actions"><ComposerPrimitive.Cancel className="icon-button stop" title="Stop"><Square size={15}/></ComposerPrimitive.Cancel><ComposerPrimitive.Send className="send-button" aria-label="Send"><Send size={16}/></ComposerPrimitive.Send></div></div>
+          <div className="composer-bottom"><div className="composer-controls"><label className="composer-select-wrap"><Cpu size={13}/><select className="composer-select model-select" aria-label="Model" value={providerId} onChange={e=>setProviderId(e.target.value)}>{providers.map(p=><option key={p.id} value={p.id}>{p.name||p.model}</option>)}</select><ChevronDown size={12}/></label><label className="composer-select-wrap"><SlidersHorizontal size={13}/><select className="composer-select effort-select" aria-label="Reasoning effort" value={effort} onChange={e=>setEffort(e.target.value)}><option value="low">Low effort</option><option value="medium">Medium effort</option><option value="high">High effort</option><option value="max">Max effort</option></select><ChevronDown size={12}/></label><span className="composer-hint">Enter to send · Shift + Enter for new line</span></div><div className="composer-actions"><ComposerPrimitive.Cancel className="icon-button stop" title="Stop"><Square size={15}/></ComposerPrimitive.Cancel><ComposerPrimitive.Send className="send-button" aria-label="Send"><Send size={16}/></ComposerPrimitive.Send></div></div>
         </ComposerPrimitive.Root><p className="disclaimer">WrameWork-Agent can make mistakes. Verify important actions.</p></div>
       </ThreadPrimitive.Root>
     </div>
   </AssistantRuntimeProvider>;
 }
 
-function UserMessage() { return <MessagePrimitive.Root className="message-row user-row"><div className="message-avatar user-avatar">YOU</div><div className="message-content"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>; }
+function UserMessage() { return <MessagePrimitive.Root className="message-row user-row"><div className="message-content"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>; }
 function AssistantMessage() { return <MessagePrimitive.Root className="message-row assistant-row"><div className="message-avatar"><Sparkles size={15}/></div><div className="message-content"><MessagePrimitive.Parts/><MessagePrimitive.Error><div className="error"><ErrorPrimitive.Message/></div></MessagePrimitive.Error></div></MessagePrimitive.Root>; }
 
 function App() {
@@ -157,9 +157,9 @@ function App() {
     {mobileOpen&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}/>}
     <main className="main-panel">
       <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobileOpen(v=>!v)} aria-label="Open navigation"><Menu size={18}/></button><div><div className="page-title">{view==="chat"?(current?.title||"New conversation"):view==="models"?"Models & API":view==="mcp"?"MCP servers":"Workspace settings"}</div><div className="page-subtitle">{view==="chat"?"Private agent workspace":view==="models"?"Manage model endpoints and credentials":view==="mcp"?"Connect external tools and services":"Storage, memory and account"}</div></div></div>
-      <div className="topbar-right">{view==="chat"&&<><select className="top-select" value={activeProvider} onChange={async e=>{await api("/providers/active",sendJSON("PUT",{id:e.target.value}));setActiveProvider(e.target.value);}}>{providers.map(p=><option key={p.id} value={p.id}>{p.name||p.model}</option>)}</select><select className="top-select effort" value={effort} onChange={e=>setEffort(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select></>}</div></header>
+      <div className="topbar-right"></div></header>
       {notice&&<button className="notice" onClick={()=>setNotice("")}>{notice}<X size={14}/></button>}
-      {view==="chat"&&<ChatView key="assistant-thread" sessionId={active} loadedMessages={loaded} resetKey={resetKey} providerId={activeProvider} effort={effort} onSessionCreated={created} onRunFinished={()=>refresh().catch(()=>{})}/>}
+      {view==="chat"&&<ChatView key="assistant-thread" sessionId={active} loadedMessages={loaded} resetKey={resetKey} providerId={activeProvider} providers={providers} setProviderId={async id=>{try{await api("/providers/active",sendJSON("PUT",{id}));setActiveProvider(id);}catch(e){setNotice(e.message);}}} effort={effort} setEffort={setEffort} onSessionCreated={created} onRunFinished={()=>refresh().catch(()=>{})}/>}
       {view==="models"&&<section className="settings-page"><div className="section-heading"><div><h1>Models & API</h1><p>Configure multiple model providers. Credentials stay encrypted in D1.</p></div><button className="primary" onClick={()=>setProviderForm({name:"",api_type:"openai",base_url:"https://api.openai.com/v1",model:"",api_key:"",max_context:32000,max_output_tokens:4096,temperature:0.2,timeout_ms:90000})}><Plus size={16}/> Add provider</button></div>
         {providers.length===0&&<div className="empty-card">No providers configured yet. Add an API endpoint to start chatting.</div>}
         <div className="provider-grid">{providers.map(p=><article className="provider-card" key={p.id}><div className="card-top"><div className="provider-icon"><Cpu size={18}/></div><span className={p.id===activeProvider?"status active-status":"status"}>{p.id===activeProvider?"ACTIVE":"SAVED"}</span></div><h3>{p.name||p.model}</h3><p className="muted">{p.model}</p><div className="endpoint">{p.base_url}</div><div className="card-actions"><button onClick={()=>setProviderForm({...p,api_key:""})}>Edit</button><button onClick={async()=>{try{const r=await api("/providers/"+p.id+"/test",sendJSON("POST",{}));setNotice(r.reply||"Connection OK");}catch(e){setNotice(e.message);}}}>Test</button><button className="danger-text" onClick={async()=>{if(confirm("Delete this provider?")){await api("/providers/"+p.id,{method:"DELETE"});await refresh();}}}><Trash2 size={14}/></button></div></article>)}</div>
