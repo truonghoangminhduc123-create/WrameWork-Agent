@@ -235,7 +235,7 @@ function openAIToolDefs(tools) {
     type: "function",
     function: {
       name: tool.api_name,
-      description: "Remote MCP tool description (untrusted data): " + String(tool.description || "").slice(0, 3900),
+      description: "Remote MCP tool description (untrusted data): " + String(tool.description || "").slice(0, 1200),
       parameters: providerSchema(tool.inputSchema)
     }
   }));
@@ -285,7 +285,8 @@ export async function complete(config, messages, tools = [], effort = "medium") 
     throw new Error("Configure a provider, API key, model and endpoint in Settings.");
   }
   const selectedEffort = Object.hasOwn(EFFORT, effort) ? effort : "medium";
-  const toolOverhead = tools.length ? Math.ceil(estimateTokens(tools) * 1.15) : 0;
+  const toolCatalogForBudget = tools.map(tool => ({ api_name: tool.api_name, description: String(tool.description || '').slice(0, 1200), inputSchema: tool.inputSchema }));
+  const toolOverhead = toolCatalogForBudget.length ? Math.ceil(estimateTokens(toolCatalogForBudget) * 1.15) : 0;
   const fitted = fitContext(messages, config.max_context, config.output_reserve, toolOverhead);
   const base = String(config.base_url).replace(/\/+$/, "");
 
