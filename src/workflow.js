@@ -37,8 +37,8 @@ function normalizeToolCalls(calls) {
   if (!Array.isArray(calls)) return [];
   const usedIds = new Set();
   return calls.slice(0, 100).map((call, index) => {
-    let id = String(call?.id || crypto.randomUUID()).slice(0, 160);
-    if (usedIds.has(id)) id = crypto.randomUUID();
+    const id = String(call?.id || crypto.randomUUID()).slice(0, 160);
+    if (usedIds.has(id)) throw new Error("Model returned duplicate tool-call IDs; refusing an ambiguous tool execution plan.");
     usedIds.add(id);
     return {
       id,
