@@ -336,10 +336,18 @@ export async function syncServer(db, env, input) {
   const existing = await getMCP(db, id);
   if (!existing && (await listMCP(db)).length >= 20) throw new Error("MCP server limit reached (20).");
 
-  let auth = input.auth_config;
   const authType = input.auth_type || existing?.auth_type || "none";
-  if ((!auth || !Object.keys(auth).length) && existing && authType === existing.auth_type) {
-    auth = await authConfig(existing, env);
+  const suppliedAuth = input.auth_config && typeof input.auth_config === "object" ? input.auth_config : {};
+  let auth = suppliedAuth;
+  if (existing && authType === existing.auth_type) {
+    const previousAuth = await authConfig(existing, env);
+    // Blank form fields mean "keep the saved credential". Non-empty values
+    // replace only the fields the user actually supplied.
+    auth = { ...previousAuth };
+    for (const [key, value] of Object.entries(suppliedAuth)) {
+      if (typeof value === "string" && value.trim()) auth[key] = value.trim();
+      else if (value !== undefined && typeof value !== "string") auth[key] = value;
+    }
   }
   const server = {
     id,
