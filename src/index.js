@@ -263,7 +263,7 @@ async function api(request, env, path) {
     }
   }
 
-  if (path === "/settings" && request.method === "GET") {
+  if (path === "/system-prompt" && request.method === "PUT") {\n    const body = await bodyJSON(request);\n    await putSetting(env.DB, "system_prompt", String(body.system_prompt || "").slice(0, 20000));\n    return json({ ok: true });\n  }\n\n  if (path === "/settings" && request.method === "GET") {
     const llm = await getSetting(env.DB, "llm", null);
     return json({
       llm: llm ? { ...llm, api_key_box: undefined, api_key: undefined, api_key_encrypted: undefined } : null,
@@ -440,6 +440,24 @@ export default {
       await ensureSchema(env.DB, env);
       const url = new URL(request.url);
 
+      if (url.pathname.startsWith("/api/")) {
+        if (url.pathname === "/api/health") return json({ ok: true, service: "WrameWork-Agent" });
+        return await api(request, env, url.pathname.slice(4));
+      }
+
+      if (env.ASSETS) {
+        const asset = await env.ASSETS.fetch(request);
+        const headers = new Headers(asset.headers);
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Referrer-Policy", "same-origin");
+        headers.set("X-Frame-Options", "DENY");
+        headers.set("Permissions-Policy", "camera=(),microphone=(),geolocation=()");
+        headers.set("Content-Security-Policy",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+          "connect-src 'self'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+      }
+
       if (url.pathname === "/" && request.method === "GET") {
         return new Response(HTML, {
           headers: {
@@ -457,8 +475,6 @@ export default {
       }
 
       if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 });
-      if (url.pathname === "/api/health") return json({ ok: true, service: "WrameWork-Agent" });
-      if (url.pathname.startsWith("/api/")) return await api(request, env, url.pathname.slice(4));
       return new Response("Not found", { status: 404 });
     } catch (error) {
       const status = Number(error?.status) >= 400 && Number(error?.status) <= 599
