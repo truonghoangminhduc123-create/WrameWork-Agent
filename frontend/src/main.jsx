@@ -41,6 +41,8 @@ function Login({ onLogin }) {
 function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onSessionCreated, onRunFinished }) {
   const sessionRef = useRef(sessionId);
   const runtimeRef = useRef(null);
+  const callbacksRef = useRef({ onSessionCreated, onRunFinished });
+  callbacksRef.current = { onSessionCreated, onRunFinished };
   useEffect(() => { sessionRef.current = sessionId; }, [sessionId]);
   const adapter = useMemo(() => ({
     async run({ messages, abortSignal }) {
