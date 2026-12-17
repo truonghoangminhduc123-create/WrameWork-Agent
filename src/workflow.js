@@ -182,7 +182,7 @@ async function makeContext(db, sessionId, system, config) {
 
 export class AgentWorkflow extends WorkflowEntrypoint {
   async run(event, step) {
-    const { sessionId, effort = "medium" } = event.payload || {};
+    const { sessionId, effort = "medium", providerId } = event.payload || {};
     if (!sessionId) throw new Error("Workflow payload is missing sessionId.");
 
     const selectedEffort = Object.hasOwn(MAX_TURNS, effort) ? effort : "medium";
@@ -193,8 +193,13 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       const db = this.env.DB;
       await step.do("maintenance-cleanup", { retries: { limit: 0 } }, () => cleanupOldLogs(db).catch(() => null));
 
-      const stored = await step.do("load-provider-settings", () => getSetting(db, "llm", null));
-      if (!stored?.api_key_box) throw new Error("AI provider is not configured. Open Settings and save an API key.");
+      const stored = await step.do("load-provider-settings", async () => {
+        const providers = await getSetting(db, "providers", []);
+        const activeId = providerId || await getSetting(db, "active_provider_id", null);
+        const selected = Array.isArray(providers) ? providers.find(provider => provider.id === activeId) : null;
+        return selected || await getSetting(db, "llm", null);
+      });
+      if (!stored?.api_key_box) throw new Error("AI provider is not configured. Open Models and save an API key.");
       const apiKey = await unseal(stored.api_key_box, this.env.ENCRYPTION_KEY);
       if (!apiKey) throw new Error("The saved provider API key could not be decrypted. Check ENCRYPTION_KEY.");
       const config = { ...stored, api_key: apiKey };
