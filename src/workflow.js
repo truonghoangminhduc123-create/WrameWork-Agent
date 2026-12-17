@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import {
   addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession,
-  beginToolRun, finishToolRun, cleanupOldLogs
+  beginToolRun, getToolRun, markToolExecuting, finishToolRun, cleanupOldLogs
 } from "./db.js";
 import { complete, summarize, estimateTokens } from "./llm.js";
 import { discoverTools, invokeTool } from "./mcp.js";
@@ -208,21 +208,27 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           } else {
             totalCalls++;
             const runKey = planId + ":" + call.id;
-            const ledger = await step.do("claim-tool-" + turn + "-" + index, { retries: { limit: 0 } },
+            await step.do("claim-tool-" + turn + "-" + index, { retries: { limit: 0 } },
               () => beginToolRun(db, runKey, sessionId, toolDescriptor.server_id, toolDescriptor.name));
+            // Re-read D1 outside step.do: Workflow replays cached step results,
+            // but the ledger must reflect whether an external side effect began.
+            let ledger = await getToolRun(db, runKey);
 
-            if (ledger.status === "completed") {
+            if (ledger?.status === "completed") {
               output = ledger.result || "";
-            } else if (ledger.status === "running" && !ledger.created) {
-              output = "Tool execution outcome is uncertain because a previous Workflow attempt stopped while it was running. The action was not repeated to avoid duplicate side effects. Verify the external system before retrying.";
+            } else if (ledger?.status === "failed") {
+              output = "A previous tool execution failed and was not automatically replayed: " +
+                String(ledger.error || "unknown error").slice(0, 500);
               isError = true;
-            } else if (ledger.status === "failed") {
-              output = "A previous tool execution failed and was not automatically replayed: " + String(ledger.error || "unknown error").slice(0, 500);
+            } else if (ledger?.status === "executing" || ledger?.status === "running") {
+              output = "Tool execution outcome is uncertain because a previous Workflow attempt stopped after execution began. The action was not repeated to avoid duplicate side effects. Verify the external system before retrying.";
               isError = true;
-            } else if (ledger.created) {
+            } else if (ledger?.status === "claimed") {
+              // Move the ledger before invoking the remote side effect. If the
+              // Workflow is interrupted afterwards, recovery will not replay it.
+              await step.do("mark-tool-executing-" + turn + "-" + index,
+                { retries: { limit: 0 } }, () => markToolExecuting(db, runKey));
               try {
-                // External side effects must not be blindly replayed by the
-                // Workflow retry policy. The durable ledger handles recovery.
                 const result = await step.do("execute-mcp-" + turn + "-" + index,
                   { retries: { limit: 0 } },
                   () => invokeTool(db, this.env, toolDescriptor.server_id, toolDescriptor.name, call.arguments));
