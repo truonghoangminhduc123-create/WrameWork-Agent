@@ -77,7 +77,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
         });
       }
     }
-  }), [providerId, effort]);
+  }), [providerId, effort, attachments]);
   const runtime = useLocalRuntime(adapter);
   runtimeRef.current = runtime;
   useEffect(() => {
