@@ -50,6 +50,42 @@ function normalizeToolCalls(calls) {
   });
 }
 
+function repairToolHistory(messages) {
+  const repaired = [];
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index];
+    repaired.push(message);
+    const calls = message.role === "assistant" ? message.detail?.tool_calls : null;
+    if (!Array.isArray(calls) || !calls.length) continue;
+
+    const existingResults = [];
+    const resultIds = new Set();
+    let next = index + 1;
+    while (next < messages.length && messages[next].role === "tool") {
+      existingResults.push(messages[next]);
+      if (messages[next].detail?.tool_call_id) resultIds.add(messages[next].detail.tool_call_id);
+      next++;
+    }
+    repaired.push(...existingResults);
+    for (const call of calls) {
+      if (resultIds.has(call.id)) continue;
+      repaired.push({
+        id: "missing-tool-result-" + String(call.id),
+        role: "tool",
+        content: "Tool result is no longer available in stored history. Do not assume the action succeeded; verify its state before attempting it again.",
+        detail: {
+          tool_call_id: call.id,
+          api_name: call.api_name,
+          is_error: true,
+          recovered_missing_result: true
+        }
+      });
+    }
+    index = next - 1;
+  }
+  return repaired;
+}
+
 function findSafeSummaryBoundary(messages, desiredCut) {
   let cut = Math.max(0, Math.min(messages.length, desiredCut));
   if (cut === 0 || cut === messages.length) return cut;
@@ -120,6 +156,10 @@ async function makeContext(db, sessionId, system, config) {
   }
 
   const context = [{ role: "system", content: system || DEFAULT_SYSTEM }];
+  // Log cleanup can remove old tool output while leaving its assistant
+  // tool-call record. Synthesize explicit unavailable results so providers
+  // never receive an incomplete tool-call exchange.
+  live = repairToolHistory(live);
   if (summaryRow?.summary) {
     context.push({
       role: "user",
