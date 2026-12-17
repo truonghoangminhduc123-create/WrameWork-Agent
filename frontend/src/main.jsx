@@ -110,7 +110,7 @@ function App() {
   const [sessions,setSessions]=useState([]), [active,setActive]=useState(null), [loaded,setLoaded]=useState(null);
   const [providers,setProviders]=useState([]), [activeProvider,setActiveProvider]=useState("");
   const [mcp,setMcp]=useState([]), [usage,setUsage]=useState(null);
-  const [view,setView]=useState("chat"), [collapsed,setCollapsed]=useState(false), [effort,setEffort]=useState("medium"), [resetKey,setResetKey]=useState(0);
+  const [view,setView]=useState("chat"), [collapsed,setCollapsed]=useState(false), [mobileOpen,setMobileOpen]=useState(false), [effort,setEffort]=useState("medium"), [resetKey,setResetKey]=useState(0);
   const [notice,setNotice]=useState(""), [busy,setBusy]=useState(false);
   const [providerForm,setProviderForm]=useState(null), [mcpForm,setMcpForm]=useState(null), [systemPrompt,setSystemPrompt]=useState("");
   const refresh = async () => {
@@ -124,7 +124,7 @@ function App() {
     try { const data=await api("/sessions/"+encodeURIComponent(id)); setActive(id); setLoaded((data.messages||[]).filter(m=>["user","assistant"].includes(m.role)).map(m=>({role:m.role,content:[{type:"text",text:m.content||""}]}))); }
     catch(e){setNotice(e.message);} finally{setBusy(false);}
   }
-  function newChat(){setActive(null);setLoaded(null);setResetKey(v=>v+1);setView("chat");}
+  function newChat(){setActive(null);setLoaded(null);setResetKey(v=>v+1);setView("chat");setMobileOpen(false);}
   async function created(id){setActive(id); await refresh();}
   async function saveProvider(event){
     event.preventDefault(); const f=providerForm; setBusy(true);
@@ -141,21 +141,22 @@ function App() {
   if(!authed)return <Login onLogin={async()=>{setAuthed(true);await refresh().catch(e=>setNotice(e.message));}}/>;
   const current=sessions.find(s=>s.id===active);
   return <div className="app-shell">
-    <aside className={"sidebar "+(collapsed?"collapsed":"")}>
+    <aside className={"sidebar "+(collapsed?"collapsed ":"")+(mobileOpen?"mobile-open":"")}>
       <div className="sidebar-brand"><div className="brand-mark small"><Sparkles size={17}/></div>{!collapsed&&<div><b>WrameWork</b><small>PERSONAL AI WORKSPACE</small></div>}</div>
       <button className="new-chat" onClick={newChat}><Plus size={17}/>{!collapsed&&"New chat"}</button>
       {!collapsed&&<div className="side-label">WORKSPACE</div>}
       <nav className="nav-list">
-        <button className={view==="chat"?"selected":""} onClick={()=>setView("chat")}><MessageSquare size={17}/>{!collapsed&&"Conversations"}</button>
-        <button className={view==="models"?"selected":""} onClick={()=>setView("models")}><Cpu size={17}/>{!collapsed&&"Models & API"}</button>
-        <button className={view==="mcp"?"selected":""} onClick={()=>setView("mcp")}><Server size={17}/>{!collapsed&&"MCP servers"}</button>
-        <button className={view==="settings"?"selected":""} onClick={()=>setView("settings")}><Settings2 size={17}/>{!collapsed&&"Settings"}</button>
+        <button className={view==="chat"?"selected":""} onClick={()=>{setView("chat");setMobileOpen(false);}}><MessageSquare size={17}/>{!collapsed&&"Conversations"}</button>
+        <button className={view==="models"?"selected":""} onClick={()=>{setView("models");setMobileOpen(false);}}><Cpu size={17}/>{!collapsed&&"Models & API"}</button>
+        <button className={view==="mcp"?"selected":""} onClick={()=>{setView("mcp");setMobileOpen(false);}}><Server size={17}/>{!collapsed&&"MCP servers"}</button>
+        <button className={view==="settings"?"selected":""} onClick={()=>{setView("settings");setMobileOpen(false);}}><Settings2 size={17}/>{!collapsed&&"Settings"}</button>
       </nav>
       {!collapsed&&<><div className="side-label history-label">RECENT</div><div className="history-list">{sessions.map(s=><button key={s.id} className={"history-item "+(active===s.id?"active":"")} onClick={()=>loadSession(s.id)}><MessageSquare size={14}/><span>{s.title||"New conversation"}</span></button>)}</div></>}
       <div className="sidebar-footer"><button onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={17}/>{!collapsed&&"Collapse sidebar"}</button><button onClick={logout}><LogOut size={17}/>{!collapsed&&"Sign out"}</button></div>
     </aside>
+    {mobileOpen&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}/>}
     <main className="main-panel">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setCollapsed(!collapsed)}><Menu size={18}/></button><div><div className="page-title">{view==="chat"?(current?.title||"New conversation"):view==="models"?"Models & API":view==="mcp"?"MCP servers":"Workspace settings"}</div><div className="page-subtitle">{view==="chat"?"Private agent workspace":view==="models"?"Manage model endpoints and credentials":view==="mcp"?"Connect external tools and services":"Storage, memory and account"}</div></div></div>
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobileOpen(v=>!v)} aria-label="Open navigation"><Menu size={18}/></button><div><div className="page-title">{view==="chat"?(current?.title||"New conversation"):view==="models"?"Models & API":view==="mcp"?"MCP servers":"Workspace settings"}</div><div className="page-subtitle">{view==="chat"?"Private agent workspace":view==="models"?"Manage model endpoints and credentials":view==="mcp"?"Connect external tools and services":"Storage, memory and account"}</div></div></div>
       <div className="topbar-right">{view==="chat"&&<><select className="top-select" value={activeProvider} onChange={async e=>{await api("/providers/active",sendJSON("PUT",{id:e.target.value}));setActiveProvider(e.target.value);}}>{providers.map(p=><option key={p.id} value={p.id}>{p.name||p.model}</option>)}</select><select className="top-select effort" value={effort} onChange={e=>setEffort(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select></>}</div></header>
       {notice&&<button className="notice" onClick={()=>setNotice("")}>{notice}<X size={14}/></button>}
       {view==="chat"&&<ChatView key="assistant-thread" sessionId={active} loadedMessages={loaded} resetKey={resetKey} providerId={activeProvider} effort={effort} onSessionCreated={created} onRunFinished={()=>refresh().catch(()=>{})}/>}
