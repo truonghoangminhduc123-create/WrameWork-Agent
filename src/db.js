@@ -264,3 +264,13 @@ function safeJSON(value) {
   try { return value ? JSON.parse(value) : null; }
   catch { return null; }
 }
+
+
+export async function deleteSession(db, id) {
+  await db.batch([
+    db.prepare("DELETE FROM tool_runs WHERE session_id=?").bind(id),
+    db.prepare("DELETE FROM session_summaries WHERE session_id=?").bind(id),
+    db.prepare("DELETE FROM messages WHERE session_id=?").bind(id),
+    db.prepare("DELETE FROM sessions WHERE id=?").bind(id)
+  ]);
+}
