@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AssistantRuntimeProvider, useLocalRuntime,
-  ThreadPrimitive, MessagePrimitive, ComposerPrimitive
+  ThreadPrimitive, MessagePrimitive, ComposerPrimitive, AuiIf, ErrorPrimitive
 } from "@assistant-ui/react";
 import { Plus, PanelLeftClose, PanelLeftOpen, Settings2, Server, Cpu, MessageSquare, Send, Square, ChevronDown, Trash2, Check, X, RefreshCw, LogOut, Database, Wrench, Bot, Sparkles, Menu } from "lucide-react";
 import "./style.css";
@@ -87,8 +87,8 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
     <div className="chat-stage">
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
-          <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }}/>
-          <ThreadPrimitive.Empty><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><button onClick={()=>runtime.thread.append({role:"user",content:[{type:"text",text:"Help me plan a project."}]})}>Plan a project <span>↗</span></button><button onClick={()=>runtime.thread.append({role:"user",content:[{type:"text",text:"Explain a complex topic clearly."}]})}>Explain a topic <span>↗</span></button></div></div></ThreadPrimitive.Empty>
+          <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div>Plan a project <span>↗</span></div><div>Explain a topic <span>↗</span></div></div></div></AuiIf>
+          <ThreadPrimitive.Messages>{({ message }) => message.role === "user" ? <UserMessage/> : <AssistantMessage/>}</ThreadPrimitive.Messages>
         </ThreadPrimitive.Viewport>
         <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
           <ComposerPrimitive.Input placeholder="Message WrameWork-Agent…" className="composer-input" rows={1}/>
