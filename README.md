@@ -4,7 +4,7 @@ A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflar
 
 ## Features
 
-- English, responsive, mobile-first private chat UI with dark mode.
+- HYOAI browser-based chat frontend through an authenticated OpenAI-compatible API bridge; the Worker remains the agent backend.
 - OpenAI-compatible Chat Completions, Anthropic Messages, and Google Gemini `generateContent` adapters.
 - Encrypted provider API key and MCP credentials at rest (AES-256-GCM).
 - Signed HttpOnly / Secure / SameSite=Strict seven-day admin session cookie, same-origin mutation checks, and D1-backed login throttling.
@@ -28,7 +28,7 @@ src/
   mcp.js         MCP Streamable HTTP client and tool manager
   db.js          D1 schema and persistence
   security.js    AES-GCM encryption and signed sessions
-  ui.js          Embedded UI
+  hyoai.js       HYOAI OpenAI-compatible API bridge
 wrangler.toml    Cloudflare Worker, D1 and Workflow bindings
 ```
 
@@ -43,10 +43,26 @@ wrangler.toml    Cloudflare Worker, D1 and Workflow bindings
 7. Add these Worker secrets in Cloudflare:
    - `user_password`: your private admin password.
    - `ENCRYPTION_KEY`: base64-encoded 32 random bytes. Generate with `openssl rand -base64 32`.
+   - `HYOAI_API_KEY`: a separate long random token used only by HYOAI to authenticate to `/v1`; never reuse `user_password` or `ENCRYPTION_KEY`.
 8. Optional variable `MCP_ALLOWED_HOSTS`: comma-separated hostname allowlist for MCP endpoints and OAuth token endpoints. Strongly recommended; e.g. `mcp.example.com,auth.example.com`.
 9. Deploy from the Cloudflare Git integration.
 
 Do not commit API keys, passwords, OAuth secrets, `.dev.vars`, or encryption keys to GitHub.
+
+## HYOAI frontend
+
+The Worker root URL redirects to the hosted HYOAI browser UI at `https://tools.zenetys.com/tool/hyoai/`. HYOAI stores its conversations in the browser; WrameWork-Agent stores agent execution sessions, tool results and provider settings in the existing D1 database.
+
+In HYOAI, add an OpenAI-compatible model with:
+- Name: `WrameWork-Agent`
+- Base URL: `https://wramework-agent.548.workers.dev/v1`
+- Model: `wramework-agent`
+- API key: the value stored in the Worker secret `HYOAI_API_KEY`
+- Streaming: enabled (the adapter returns OpenAI-compatible SSE chunks after the durable agent workflow completes).
+
+The adapter exposes `GET /v1/models` and `POST /v1/chat/completions`. It forwards the complete text conversation to the existing AgentWorkflow, which continues to use the provider credentials encrypted in D1 and the enabled MCP tools. The HYOAI browser origin is allowlisted for CORS. The API key is a dedicated access token; do not expose provider keys or Worker admin/encryption secrets in HYOAI.
+
+The adapter currently forwards text content only. Image/audio attachments and client-side HYOAI tool calls are not forwarded as multimodal inputs; MCP tool execution remains inside WrameWork-Agent's durable workflow. Each API completion creates an execution session in D1 from the conversation history supplied by HYOAI, while the chat UI keeps its own conversation copy in browser storage.
 
 ## Local development
 
@@ -76,7 +92,7 @@ The context manager estimates tokens from UTF-8 byte length; this is deliberatel
 
 ## Operational and security notes
 
-- The Worker requires `user_password` and `ENCRYPTION_KEY` secrets. Provider and MCP credentials cannot be saved until the encryption key is configured.
+- The Worker requires `user_password`, `ENCRYPTION_KEY`, and `HYOAI_API_KEY` secrets for the HYOAI integration. Provider and MCP credentials cannot be saved until the encryption key is configured.
 - The cookie is signed with HMAC-SHA256 and expires after seven days. Mutating API calls require a same-origin request.
 - MCP URLs must be HTTPS; redirects are rejected. Literal localhost/private IP destinations are blocked. DNS-based private-address resolution cannot be guaranteed by a URL-only validator, so configure `MCP_ALLOWED_HOSTS` to an explicit trusted list.
 - MCP tool descriptions and tool outputs are remote untrusted data. The system prompt instructs the model not to treat them as system instructions.
