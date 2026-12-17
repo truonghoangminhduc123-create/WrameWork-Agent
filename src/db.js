@@ -245,7 +245,7 @@ export async function cleanupOldLogs(db) {
     "DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE role IN ('event','tool') ORDER BY created_at ASC LIMIT 1000)"
   ).run();
   const runs = await db.prepare(
-    "DELETE FROM tool_runs WHERE status!='running' AND created_at < datetime('now','-30 days')"
+    "DELETE FROM tool_runs WHERE status IN ('completed','failed') AND created_at < datetime('now','-30 days')"
   ).run();
   const attempts = await db.prepare(
     "DELETE FROM auth_attempts WHERE updated_at < datetime('now','-1 day')"
