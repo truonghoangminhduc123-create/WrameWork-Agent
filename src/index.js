@@ -117,6 +117,53 @@ function finiteNumber(value, fallback, min, max) {
   return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
 }
 
+
+function safeProvider(provider) {
+  const { api_key_box, api_key, ...safe } = provider || {};
+  return { ...safe, has_api_key: !!api_key_box };
+}
+
+async function providerStore(db) {
+  let providers = await getSetting(db, "providers", []);
+  if (!Array.isArray(providers)) providers = [];
+  if (!providers.length) {
+    const legacy = await getSetting(db, "llm", null);
+    if (legacy?.api_key_box && legacy.model && legacy.base_url) {
+      const migrated = { ...legacy, id: "legacy-default", name: legacy.model + " (existing)", created_at: new Date().toISOString() };
+      providers = [migrated];
+      await putSetting(db, "providers", providers);
+      await putSetting(db, "active_provider_id", migrated.id);
+    }
+  }
+  let activeId = await getSetting(db, "active_provider_id", null);
+  if (!providers.some(p => p.id === activeId)) activeId = providers[0]?.id || null;
+  return { providers, activeId };
+}
+
+function validateProviderInput(input) {
+  const apiType = ["openai", "anthropic", "gemini"].includes(input.api_type) ? input.api_type : "openai";
+  const baseUrl = String(input.base_url || "").trim();
+  const model = String(input.model || "").trim().slice(0, 200);
+  const name = String(input.name || model).trim().slice(0, 80);
+  if (!name || !baseUrl || !model) throw Object.assign(new Error("Name, Base URL and Model ID are required."), { status: 400 });
+  let parsed;
+  try { parsed = new URL(baseUrl); if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error(); }
+  catch { throw Object.assign(new Error("Base URL must be a valid HTTP(S) URL without embedded credentials."), { status: 400 }); }
+  return {
+    name, api_type: apiType, base_url: parsed.toString().replace(/\\/$/, ""), model,
+    max_context: finiteNumber(input.max_context, 32000, 2048, 1000000),
+    output_reserve: finiteNumber(input.output_reserve, 4096, 512, 32000),
+    temperature: finiteNumber(input.temperature, 0.2, 0, 2),
+    timeout_ms: finiteNumber(input.timeout_ms, 90000, 10000, 180000),
+    max_output_tokens: finiteNumber(input.max_output_tokens, 4096, 512, 32000),
+    summary_after_messages: finiteNumber(input.summary_after_messages, 24, 8, 200),
+    keep_recent_messages: finiteNumber(input.keep_recent_messages, 12, 4, 50),
+    auto_summarize: input.auto_summarize !== false,
+    send_reasoning_effort: !!input.send_reasoning_effort,
+    supports_thinking: !!input.supports_thinking
+  };
+}
+
 async function api(request, env, path) {
   if (!env.user_password) return json({ error: "Missing Worker secret: user_password." }, 503);
 
@@ -200,9 +247,13 @@ async function api(request, env, path) {
 
     try {
       await addMessage(env.DB, sessionId, "user", message);
+      const { providers, activeId } = await providerStore(env.DB);
+      const requestedProvider = String(body.provider_id || activeId || "");
+      const selectedProvider = providers.find(provider => provider.id === requestedProvider);
+      if (!selectedProvider?.api_key_box) throw Object.assign(new Error("Choose and configure a provider in Models first."), { status: 400 });
       const workflow = await env.AGENT_WORKFLOW.create({
         id: crypto.randomUUID(),
-        params: { sessionId, effort }
+        params: { sessionId, effort, providerId: selectedProvider.id }
       });
       await updateSession(env.DB, sessionId, { workflow_id: workflow.id, effort });
       return json({ accepted: true, session_id: sessionId, workflow_id: workflow.id }, 202);
@@ -281,6 +332,59 @@ async function api(request, env, path) {
       "low"
     );
     return json({ ok: true, reply: result.content, usage: result.usage });
+  }
+
+
+  if (path === "/providers" && request.method === "GET") {
+    const store = await providerStore(env.DB);
+    return json({ providers: store.providers.map(safeProvider), active_id: store.activeId });
+  }
+
+  if (path === "/providers" && request.method === "POST") {
+    const body = await bodyJSON(request);
+    const input = body.provider || {};
+    let config;
+    try { config = validateProviderInput(input); } catch (error) { return json({ error: error.message }, error.status || 400); }
+    const store = await providerStore(env.DB);
+    const id = String(input.id || crypto.randomUUID()).slice(0, 80);
+    const existing = store.providers.find(provider => provider.id === id);
+    let keyBox = existing?.api_key_box || null;
+    if (typeof input.api_key === "string" && input.api_key.trim()) keyBox = await seal(input.api_key.trim(), env.ENCRYPTION_KEY);
+    if (!keyBox) return json({ error: "API key is required for a new provider." }, 400);
+    const saved = { ...existing, ...config, id, api_key_box: keyBox, created_at: existing?.created_at || new Date().toISOString() };
+    const providers = existing ? store.providers.map(provider => provider.id === id ? saved : provider) : [...store.providers, saved];
+    await putSetting(env.DB, "providers", providers);
+    const activeId = body.activate === false && store.activeId ? store.activeId : id;
+    await putSetting(env.DB, "active_provider_id", activeId);
+    return json({ ok: true, provider: safeProvider(saved), active_id: activeId });
+  }
+
+  if (path === "/providers/active" && request.method === "PUT") {
+    const body = await bodyJSON(request);
+    const store = await providerStore(env.DB);
+    if (!store.providers.some(provider => provider.id === body.id)) return json({ error: "Provider not found." }, 404);
+    await putSetting(env.DB, "active_provider_id", body.id);
+    return json({ ok: true, active_id: body.id });
+  }
+
+  const providerTest = path.match(/^\\/providers\\/([^/]+)\\/test$/);
+  if (providerTest && request.method === "POST") {
+    const store = await providerStore(env.DB);
+    const provider = store.providers.find(item => item.id === decodeURIComponent(providerTest[1]));
+    if (!provider?.api_key_box) return json({ error: "Provider not found or API key missing." }, 404);
+    const config = { ...provider, api_key: await unseal(provider.api_key_box, env.ENCRYPTION_KEY) };
+    const result = await complete(config, [{ role: "system", content: "You are a connectivity test." }, { role: "user", content: "Reply with exactly: WrameWork connection OK" }], [], "low");
+    return json({ ok: true, reply: result.content, usage: result.usage });
+  }
+
+  const providerDelete = path.match(/^\\/providers\\/([^/]+)$/);
+  if (providerDelete && request.method === "DELETE") {
+    const id = decodeURIComponent(providerDelete[1]);
+    const store = await providerStore(env.DB);
+    const providers = store.providers.filter(provider => provider.id !== id);
+    await putSetting(env.DB, "providers", providers);
+    if (store.activeId === id) await putSetting(env.DB, "active_provider_id", providers[0]?.id || null);
+    return json({ ok: true });
   }
 
   if (path === "/mcp" && request.method === "GET") {
