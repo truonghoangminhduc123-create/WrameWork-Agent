@@ -108,8 +108,8 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
               const ext=file.name.split(".").pop().toLowerCase();
               const allowed=["txt","md","markdown","csv","json","yaml","yml","xml","html","htm","js","jsx","ts","tsx","py","css","sql","log","toml","ini","sh"];
               if(!allowed.includes(ext))throw new Error(file.name+": unsupported format. Use a text or source-code file.");
-              const content=await file.text();if(content.length>100000)throw new Error(file.name+": nội dung vượt 100.000 ký tự.");
-              if(content.includes("\\u0000"))throw new Error(file.name+": tệp không phải văn bản hợp lệ.");
+              const content=await file.text();if(content.length>100000)throw new Error(file.name+": content exceeds the 100,000-character limit.");
+              if(content.includes("\\u0000"))throw new Error(file.name+": file is not valid text.");
               added.push({name:file.name,size:file.size,content});
             }
             if([...attachments,...added].reduce((n,f)=>n+f.content.length,0)>400000)throw new Error("Total attachment content cannot exceed 400,000 characters.");
@@ -150,7 +150,7 @@ function App() {
   function newChat(){setActive(null);setLoaded(null);setResetKey(v=>v+1);setView("chat");setMobileOpen(false);}
   async function created(id){setActive(id); await refresh();}
   async function saveProvider(event){
-    event.preventDefault(); const {context_choice,...f}=providerForm; setBusy(true);
+    event.preventDefault(); const {context_choice,max_output_tokens,...f}=providerForm; setBusy(true);
     try { const result=await api("/providers",sendJSON("POST",{provider:f,activate:true})); setActiveProvider(result.active_id); setProviderForm(null); await refresh(); setNotice("Provider saved."); }
     catch(e){setNotice(e.message);} finally{setBusy(false);}
   }
