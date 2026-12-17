@@ -56,21 +56,19 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
         onSessionCreated(accepted.session_id);
       }
       const id = accepted.session_id;
-      let previousCount = 0;
       for (;;) {
         if (abortSignal.aborted) throw new DOMException("Cancelled", "AbortError");
         const state = await api("/sessions/" + encodeURIComponent(id), { signal: abortSignal });
         const rows = state.messages || [];
         const assistant = rows.filter(m => m.role === "assistant").at(-1);
-        if (state.session.status !== "running" && assistant) {
-          onRunFinished();
-          return { content: [{ type: "text", text: assistant.content || "(No text response.)" }] };
-        }
         if (state.session.status === "failed") {
           const failure = rows.filter(m => m.role === "event").at(-1);
           throw new Error(failure?.content || "Agent workflow failed.");
         }
-        previousCount = rows.length;
+        if (state.session.status !== "running" && assistant) {
+          onRunFinished();
+          return { content: [{ type: "text", text: assistant.content || "(No text response.)" }] };
+        }
         await new Promise((resolve, reject) => {
           const timer = setTimeout(resolve, 1000);
           abortSignal.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Cancelled","AbortError")); }, { once: true });
@@ -83,7 +81,10 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
   useEffect(() => {
     if (loadedMessages) runtime.thread.reset(loadedMessages);
   }, [sessionId, loadedMessages]);
-  useEffect(() => {\n    if (resetKey > 0) { sessionRef.current = null; runtime.thread.reset([]); }\n  }, [resetKey]);\n  return <AssistantRuntimeProvider runtime={runtime}>
+  useEffect(() => {
+    if (resetKey > 0) { sessionRef.current = null; runtime.thread.reset([]); }
+  }, [resetKey]);
+  return <AssistantRuntimeProvider runtime={runtime}>
     <div className="chat-stage">
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
