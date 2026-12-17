@@ -90,7 +90,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
     <div className="chat-stage">
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
-          <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div>Plan a project <span>↗</span></div><div>Explain a topic <span>↗</span></div></div></div></AuiIf>
+          <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div className="suggestion-card"><span className="suggestion-icon">✳</span><span><b>Plan a project</b><small>Turn an idea into clear next steps</small></span><span className="suggestion-arrow">↗</span></div><div className="suggestion-card"><span className="suggestion-icon">⌘</span><span><b>Explore an idea</b><small>Research, reason and connect the dots</small></span><span className="suggestion-arrow">↗</span></div></div></div></AuiIf>
           <ThreadPrimitive.Messages>{({ message }) => message.role === "user" ? <UserMessage/> : <AssistantMessage/>}</ThreadPrimitive.Messages>
         </ThreadPrimitive.Viewport>
         <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
@@ -142,7 +142,7 @@ function App() {
   const current=sessions.find(s=>s.id===active);
   return <div className="app-shell">
     <aside className={"sidebar "+(collapsed?"collapsed":"")}>
-      <div className="sidebar-brand"><div className="brand-mark small"><Sparkles size={17}/></div>{!collapsed&&<div><b>WrameWork</b><small>AGENT WORKSPACE</small></div>}</div>
+      <div className="sidebar-brand"><div className="brand-mark small"><Sparkles size={17}/></div>{!collapsed&&<div><b>WrameWork</b><small>PERSONAL AI WORKSPACE</small></div>}</div>
       <button className="new-chat" onClick={newChat}><Plus size={17}/>{!collapsed&&"New chat"}</button>
       {!collapsed&&<div className="side-label">WORKSPACE</div>}
       <nav className="nav-list">
