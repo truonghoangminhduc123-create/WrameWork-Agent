@@ -150,7 +150,7 @@ function validateProviderInput(input) {
   try { parsed = new URL(baseUrl); if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error(); }
   catch { throw Object.assign(new Error("Base URL must be a valid HTTP(S) URL without embedded credentials."), { status: 400 }); }
   return {
-    name, api_type: apiType, base_url: parsed.toString().replace(/\\/$/, ""), model,
+    name, api_type: apiType, base_url: parsed.toString().replace(/\/$/, ""), model,
     max_context: finiteNumber(input.max_context, 32000, 2048, 1000000),
     output_reserve: finiteNumber(input.output_reserve, 4096, 512, 32000),
     temperature: finiteNumber(input.temperature, 0.2, 0, 2),
@@ -367,7 +367,7 @@ async function api(request, env, path) {
     return json({ ok: true, active_id: body.id });
   }
 
-  const providerTest = path.match(/^\\/providers\\/([^/]+)\\/test$/);
+  const providerTest = path.match(/^\/providers\/([^/]+)\/test$/);
   if (providerTest && request.method === "POST") {
     const store = await providerStore(env.DB);
     const provider = store.providers.find(item => item.id === decodeURIComponent(providerTest[1]));
@@ -377,7 +377,7 @@ async function api(request, env, path) {
     return json({ ok: true, reply: result.content, usage: result.usage });
   }
 
-  const providerDelete = path.match(/^\\/providers\\/([^/]+)$/);
+  const providerDelete = path.match(/^\/providers\/([^/]+)$/);
   if (providerDelete && request.method === "DELETE") {
     const id = decodeURIComponent(providerDelete[1]);
     const store = await providerStore(env.DB);
