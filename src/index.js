@@ -9,6 +9,7 @@ import {
   syncServer, setToolState, setServerState, removeServer, validateMCPUrl
 } from "./mcp.js";
 import { complete } from "./llm.js";
+import { HTML } from "./ui.js";
 import { migrateLegacySecrets } from "./migrate.js";
 export { AgentWorkflow } from "./workflow.js";
 
@@ -166,6 +167,28 @@ async function api(request, env, path) {
 
   if ((path === "/state" || path === "/sessions") && request.method === "GET") {
     return json({ sessions: await listSessions(env.DB) });
+  }
+
+  if (path === "/sessions" && request.method === "POST") {
+    const body = await bodyJSON(request);
+    const title = String(body.title || "New chat").slice(0, 100);
+    const sessionId = await createSession(env.DB, title, "medium");
+    return json({ session_id: sessionId }, 201);
+  }
+
+  const sessionRoute = path.match(/^\/sessions\/([^/]+)$/);
+  if (sessionRoute && request.method === "PATCH") {
+    const body = await bodyJSON(request);
+    const patch = {};
+    if (typeof body.title === "string") patch.title = body.title.slice(0, 100);
+    if (body.status === "active") patch.status = "idle";
+    await updateSession(env.DB, decodeURIComponent(sessionRoute[1]), patch);
+    return json({ ok: true });
+  }
+  if (sessionRoute && request.method === "DELETE") {
+    const id = decodeURIComponent(sessionRoute[1]);
+    await env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(id).run();
+    return json({ ok: true });
   }
 
   if (path.startsWith("/sessions/") && request.method === "GET") {
@@ -335,7 +358,10 @@ export default {
       await ensureSchema(env.DB, env);
       const url = new URL(request.url);
 
-      if (url.pathname === "/" && request.method === "GET") {
+      if ((url.pathname === "/" || url.pathname === "/index.html") && request.method === "GET") {
+        return env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request));
+      }
+      if (url.pathname === "/admin" && request.method === "GET") {
         return new Response(HTML, {
           headers: {
             "Content-Type": "text/html; charset=utf-8",
@@ -349,6 +375,10 @@ export default {
               "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
           }
         });
+      }
+      if (!url.pathname.startsWith("/api/") && request.method === "GET" && env.ASSETS) {
+        const asset = await env.ASSETS.fetch(request);
+        if (asset.status !== 404) return asset;
       }
 
       if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 });
