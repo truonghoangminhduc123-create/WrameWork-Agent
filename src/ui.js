@@ -53,4 +53,5 @@ async function syncMcp(){try{$('syncMcp').disabled=true;$('mcpStatus').textConte
 async function loadUsage(){try{const d=await api('/usage');if(!d.available||d.bytes==null||d.percent==null){$('dbLabel').textContent='Usage estimate unavailable';$('dbBar').style.width='0%';return}const pct=Math.max(0,Math.min(100,Number(d.percent)||0));$('dbLabel').textContent=(d.bytes/1048576).toFixed(2)+' MB · '+pct.toFixed(2)+'% of 500 MB reference';$('dbBar').style.width=pct+'%'}catch(e){$('dbLabel').textContent=e.message}}
 async function cleanup(){try{const d=await api('/cleanup',{method:'POST'});toast('Deleted '+d.deleted+' old logs');loadUsage()}catch(e){toast(e.message)}}
 bind();
+boot();
 </script></body></html>`;
