@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/db.js && node --check src/security.js && node --check src/migrate.js && node --check src/llm.js && node --check src/mcp.js && node --check src/workflow.js && node --check src/ui.js",
+    "check": "node --check src/index.js && node --check src/db.js && node --check src/security.js && node --check src/migrate.js && node --check src/llm.js && node --check src/mcp.js && node --check src/workflow.js && node --check src/ui.js && node --check src/hyoai.js",
     "deploy": "wrangler deploy",
     "test": "node --test"
   },
