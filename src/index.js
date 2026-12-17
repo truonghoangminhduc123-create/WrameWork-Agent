@@ -263,7 +263,13 @@ async function api(request, env, path) {
     }
   }
 
-  if (path === "/system-prompt" && request.method === "PUT") {\n    const body = await bodyJSON(request);\n    await putSetting(env.DB, "system_prompt", String(body.system_prompt || "").slice(0, 20000));\n    return json({ ok: true });\n  }\n\n  if (path === "/settings" && request.method === "GET") {
+  if (path === "/system-prompt" && request.method === "PUT") {
+    const body = await bodyJSON(request);
+    await putSetting(env.DB, "system_prompt", String(body.system_prompt || "").slice(0, 20000));
+    return json({ ok: true });
+  }
+
+  if (path === "/settings" && request.method === "GET") {
     const llm = await getSetting(env.DB, "llm", null);
     return json({
       llm: llm ? { ...llm, api_key_box: undefined, api_key: undefined, api_key_encrypted: undefined } : null,
