@@ -1,0 +1,16 @@
+{
+  "name": "wramework-agent-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@anter-ai/ai-chat-sdk": "github:anter-ai/ai-chat-sdk#d5a7ba46d0d68e7f62db71ef058866426446ce8e",
+    "@vitejs/plugin-react": "latest",
+    "vite": "latest",
+    "typescript": "latest",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
