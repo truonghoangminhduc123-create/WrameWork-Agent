@@ -13,6 +13,7 @@ A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflar
 - Context fitting with a configurable token budget, output reserve, recent-message retention, and rolling conversation summaries.
 - MCP remote servers over HTTPS Streamable HTTP only: initialize, initialized notification, session ID persistence, tools/list pagination, tools/call, OAuth client-credentials cache, tool enable/disable, server enable/disable, and 50 KB tool output cap.
 - MCP tool names are namespaced by server to avoid collisions. Tool arguments receive local JSON Schema checks before dispatch.
+- Each model turn receives at most 64 enabled MCP tools, and tool definitions are budgeted to roughly 25% of the configured context window so conversation history and output space remain available.
 - Durable tool-run ledger avoids blindly repeating an action after an interrupted run. An ambiguous in-flight call is reported rather than automatically replayed.
 - Per-session run lock, bounded request sizes, bounded MCP responses, provider timeout, selective LLM retries, and D1 log cleanup once estimated page usage reaches 85%.
 - D1 schema is initialized automatically by the Worker.
