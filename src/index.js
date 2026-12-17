@@ -9,6 +9,7 @@ import {
   syncServer, setToolState, setServerState, removeServer, validateMCPUrl
 } from "./mcp.js";
 import { complete } from "./llm.js";
+import { HTML } from "./ui.js";
 import { migrateLegacySecrets } from "./migrate.js";
 export { AgentWorkflow } from "./workflow.js";
 
