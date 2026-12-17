@@ -312,12 +312,10 @@ async function openai(config, base, messages, tools, effort) {
     body.tool_choice = "auto";
   }
   if (config.send_reasoning_effort) {
+    // Keep the standard Chat Completions request shape; gateways that support
+    // reasoning_effort can consume this optional field without changing the
+    // configured max_tokens contract.
     body.reasoning_effort = effort === "max" ? "high" : effort;
-    // Reasoning-style OpenAI models reject temperature and use the newer
-    // completion-token field. Compatible gateways may ignore this field.
-    delete body.temperature;
-    body.max_completion_tokens = body.max_tokens;
-    delete body.max_tokens;
   }
 
   const response = await fetch(url, {
