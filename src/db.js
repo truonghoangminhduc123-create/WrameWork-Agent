@@ -185,10 +185,21 @@ export async function saveSummary(db, id, summary, throughId) {
 
 export async function beginToolRun(db, key, sessionId, serverId, toolName) {
   const inserted = await db.prepare(
-    "INSERT OR IGNORE INTO tool_runs(idempotency_key,session_id,server_id,tool_name,status) VALUES(?,?,?,?,'running')"
+    "INSERT OR IGNORE INTO tool_runs(idempotency_key,session_id,server_id,tool_name,status) VALUES(?,?,?,?,'claimed')"
   ).bind(key, sessionId, serverId, toolName).run();
   const row = await db.prepare("SELECT * FROM tool_runs WHERE idempotency_key=?").bind(key).first();
   return { ...row, created: (inserted.meta?.changes || 0) > 0 };
+}
+
+export async function getToolRun(db, key) {
+  return db.prepare("SELECT * FROM tool_runs WHERE idempotency_key=?").bind(key).first();
+}
+
+export async function markToolExecuting(db, key) {
+  const result = await db.prepare(
+    "UPDATE tool_runs SET status='executing',updated_at=CURRENT_TIMESTAMP WHERE idempotency_key=? AND status='claimed'"
+  ).bind(key).run();
+  return { changed: (result.meta?.changes || 0) > 0 };
 }
 
 export async function finishToolRun(db, key, result, error = null) {
