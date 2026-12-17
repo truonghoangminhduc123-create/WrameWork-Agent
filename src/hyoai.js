@@ -118,6 +118,41 @@ async function runAgent(env, messages, effort) {
   throw Object.assign(new Error("The agent is still running. Retry after checking the WrameWork-Agent session status."), { status: 504 });
 }
 
+async function streamCompletion(env, messages, effort, cors) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = value => controller.enqueue(encoder.encode("data: " + JSON.stringify(value) + "\n\n"));
+      try {
+        const result = await runAgent(env, messages, effort);
+        const id = "chatcmpl-" + crypto.randomUUID();
+        const created = Math.floor(Date.now() / 1000);
+        send({ id, object: "chat.completion.chunk", created, model: "wramework-agent",
+          choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] });
+        send({ id, object: "chat.completion.chunk", created, model: "wramework-agent",
+          choices: [{ index: 0, delta: { content: result.content }, finish_reason: null }] });
+        send({ id, object: "chat.completion.chunk", created, model: "wramework-agent",
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+      } catch (error) {
+        send({ error: { message: error?.message || "Agent request failed.", type: "server_error" } });
+      } finally {
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      }
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      ...cors,
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no"
+    }
+  });
+}
+
 export async function handleHyoaiRequest(request, env, path, allowedOrigin) {
   const origin = request.headers.get("Origin") || "";
   const cors = origin === allowedOrigin ? corsHeaders(allowedOrigin) : {};
@@ -143,12 +178,10 @@ export async function handleHyoaiRequest(request, env, path, allowedOrigin) {
   if (path === "/v1/chat/completions" && request.method === "POST") {
     try {
       const body = await readBody(request);
-      if (body.stream === true) {
-        return json(openAIError("This endpoint currently supports non-streaming completions only. Set streaming=false in HYOAI model settings."), 400, cors);
-      }
       const messages = normalizeMessages(body.messages);
       const effort = ["low", "medium", "high", "max"].includes(body.reasoning_effort)
         ? body.reasoning_effort : "medium";
+      if (body.stream === true) return streamCompletion(env, messages, effort, cors);
       const result = await runAgent(env, messages, effort);
       return json({
         id: "chatcmpl-" + crypto.randomUUID(),
