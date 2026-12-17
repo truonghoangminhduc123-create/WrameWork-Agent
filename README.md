@@ -1,13 +1,13 @@
 # WrameWork-Agent
 
-A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflare Workflows. It deploys directly from this GitHub repository. There is no generated bundle, no `dist/worker.js`, and no runtime package dependency beyond Cloudflare's Web Platform APIs and `cloudflare:workers`.
+A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflare Workflows (current application version: 2.1.0). It deploys directly from this GitHub repository. There is no generated bundle, no `dist/worker.js`, and no runtime package dependency beyond Cloudflare's Web Platform APIs and `cloudflare:workers`.
 
 ## Features
 
 - English, responsive, mobile-first private chat UI with dark mode.
 - OpenAI-compatible Chat Completions, Anthropic Messages, and Google Gemini `generateContent` adapters.
 - Encrypted provider API key and MCP credentials at rest (AES-256-GCM).
-- Signed HttpOnly / Secure / SameSite=Strict seven-day admin session cookie.
+- Signed HttpOnly / Secure / SameSite=Strict seven-day admin session cookie, same-origin mutation checks, and D1-backed login throttling.
 - Durable Agent Workflow with Low / Medium / High / Max effort limits (3 / 10 / 20 / 35 LLM turns).
 - Correct provider-specific tool-call continuation for OpenAI, Anthropic, and Gemini.
 - Context fitting with a configurable token budget, output reserve, recent-message retention, and rolling conversation summaries.
@@ -83,7 +83,7 @@ The context manager estimates tokens from UTF-8 byte length; this is deliberatel
 - The D1 usage display is based on SQLite `page_count × page_size`, not Cloudflare billing or quota telemetry. Deleting rows may not immediately reduce allocated pages.
 - Workflows and D1 do not share a transaction. The tool-run ledger and conservative recovery behavior reduce duplicate actions but cannot make external side effects atomic.
 - Extended-thinking parameters are provider/model-specific. Enable the relevant option only for models that support it.
-- GitHub Actions validates syntax and performs a Wrangler dry-run. Production deployment is handled by Cloudflare's Git integration.
+- GitHub Actions validates syntax, runs core context/MCP tests, and performs a Wrangler dry-run. Production deployment is handled by Cloudflare's Git integration.
 
 ## License
 
