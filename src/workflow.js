@@ -162,12 +162,25 @@ export class AgentWorkflow extends WorkflowEntrypoint {
 
       const system = await step.do("load-system-prompt", () => getSetting(db, "system_prompt", DEFAULT_SYSTEM));
       const allTools = await step.do("discover-enabled-mcp-tools", () => discoverTools(db));
-      const tools = allTools.slice(0, MAX_TOOLS_PER_MODEL_REQUEST);
+      const toolTokenBudget = Math.max(512, Math.floor((Number(config.max_context) || 32000) * 0.25));
+      const tools = [];
+      let usedToolTokens = 0;
+      for (const tool of allTools) {
+        if (tools.length >= MAX_TOOLS_PER_MODEL_REQUEST) break;
+        const cost = estimateTokens({
+          api_name: tool.api_name,
+          description: String(tool.description || "").slice(0, 1200),
+          inputSchema: tool.inputSchema
+        });
+        if (usedToolTokens + cost > toolTokenBudget) continue;
+        tools.push(tool);
+        usedToolTokens += cost;
+      }
       if (allTools.length > tools.length) {
         await step.do("persist-tool-catalog-limit", () => addMessage(
           db, sessionId, "event",
-          "This run exposes the first " + MAX_TOOLS_PER_MODEL_REQUEST +
-          " enabled MCP tools to the model. Disable unused tools in Settings to change the available set."
+          "The MCP tool catalog was limited to " + tools.length + " tools to reserve context for the conversation. " +
+          "Disable unused tools in Settings or increase the model context limit to expose more tools."
         ));
       }
       const toolsByName = new Map(tools.map(tool => [tool.api_name, tool]));
