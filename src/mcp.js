@@ -174,13 +174,11 @@ async function authHeaders(server, env) {
 
 async function postRPC(db, server, baseHeaders, method, params = {}, requestId = crypto.randomUUID(), sessionId = null) {
   const headers = { ...baseHeaders };
-  if (sessionId) {
-    headers["MCP-Session-Id"] = sessionId;
-    const session = await getMCPSession(db, server.id);
-    headers["MCP-Protocol-Version"] = session?.protocol_version || PROTOCOL;
-  } else {
-    headers["MCP-Protocol-Version"] = PROTOCOL;
-  }
+  const storedSession = await getMCPSession(db, server.id);
+  headers["MCP-Protocol-Version"] = method === "initialize"
+    ? PROTOCOL
+    : storedSession?.protocol_version || PROTOCOL;
+  if (sessionId) headers["MCP-Session-Id"] = sessionId;
 
   const response = await fetch(server.url, {
     method: "POST",
@@ -470,7 +468,9 @@ export async function invokeTool(db, env, serverId, toolName, args) {
 
   const headers = await authHeaders(server, env);
   let session = await getMCPSession(db, serverId);
-  if (!session?.session_id) {
+  // A row with a null session ID represents a stateless Streamable HTTP server
+  // that has already completed initialization.
+  if (!session) {
     await initialize(db, server, headers);
     session = await getMCPSession(db, serverId);
   }
