@@ -5,7 +5,7 @@ export function estimateTokens(value) {
   let text;
   try { text = typeof value === "string" ? value : JSON.stringify(value ?? ""); }
   catch { text = String(value ?? ""); }
-  return Math.ceil(encoder.encode(text).length / 3.2);
+  return Math.ceil(encoder.encode(text).length / 2.5);
 }
 
 function safeJSON(value, fallback = {}) {
@@ -21,7 +21,7 @@ function safeJSON(value, fallback = {}) {
 function truncateToTokens(value, tokenLimit) {
   const text = String(value ?? "");
   if (estimateTokens(text) <= tokenLimit) return text;
-  const maxBytes = Math.max(0, Math.floor(tokenLimit * 3.2));
+  const maxBytes = Math.max(0, Math.floor(tokenLimit * 2.5));
   const bytes = encoder.encode(text);
   let end = Math.min(bytes.length, maxBytes);
   while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
