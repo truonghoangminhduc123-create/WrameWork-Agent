@@ -29,7 +29,9 @@ jobs:
         run: node --check src/mcp.js
       - name: Check durable workflow
         run: node --check src/workflow.js
-      - name: Check UI module
+      - name: Check HYOAI adapter
+        run: node --check src/hyoai.js
+      - name: Check legacy UI module
         run: node --check src/ui.js
       - name: Run core tests
         run: npm test
