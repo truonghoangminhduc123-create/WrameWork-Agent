@@ -175,9 +175,12 @@ async function authHeaders(server, env) {
 async function postRPC(db, server, baseHeaders, method, params = {}, requestId = crypto.randomUUID(), sessionId = null) {
   const headers = { ...baseHeaders };
   const storedSession = await getMCPSession(db, server.id);
-  headers["MCP-Protocol-Version"] = method === "initialize"
-    ? PROTOCOL
-    : storedSession?.protocol_version || PROTOCOL;
+  if (method === "initialize") {
+    // Protocol negotiation is carried in initialize.params, not this header.
+    delete headers["MCP-Protocol-Version"];
+  } else {
+    headers["MCP-Protocol-Version"] = storedSession?.protocol_version || PROTOCOL;
+  }
   if (sessionId) headers["MCP-Session-Id"] = sessionId;
 
   const response = await fetch(server.url, {
@@ -490,6 +493,9 @@ export async function invokeTool(db, env, serverId, toolName, args) {
       { name: toolName, arguments: argumentsValue },
       crypto.randomUUID(), session?.session_id || null
     );
+    if (response.sessionId && response.sessionId !== session?.session_id) {
+      await setMCPSession(db, serverId, response.sessionId, session?.protocol_version || PROTOCOL);
+    }
   } catch (error) {
     if (!/session expired/i.test(error?.message || "")) throw error;
     await initialize(db, server, headers);
