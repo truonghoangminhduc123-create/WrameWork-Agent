@@ -215,21 +215,24 @@ export async function finishToolRun(db, key, result, error = null) {
 
 export async function databaseUsage(db) {
   try {
-    const count = await db.prepare("PRAGMA page_count").first();
-    const size = await db.prepare("PRAGMA page_size").first();
-    const bytes = Number(count?.page_count || 0) * Number(size?.page_size || 0);
+    // D1 exposes the allocated database size in query metadata. PRAGMA page_count
+    // is not consistently available through the Workers binding API.
+    const result = await db.prepare("SELECT 1 AS ok").all();
+    const bytes = Number(result.meta?.size_after);
+    if (!Number.isFinite(bytes) || bytes < 0) throw new Error("D1 size_after metadata is unavailable.");
     const limitBytes = 500 * 1024 * 1024;
     return {
-      bytes,
-      limitBytes,
+      bytes, limitBytes,
       percent: Math.min(100, bytes / limitBytes * 100),
       available: true,
-      note: "SQLite page estimate; not a billing or account-quota meter."
+      source: "D1 query metadata",
+      note: "Allocated D1 size from query metadata. 500 MB is the Free-plan per-database limit; Paid plans allow up to 10 GB."
     };
-  } catch {
+  } catch (error) {
     return {
       bytes: null, limitBytes: 500 * 1024 * 1024, percent: null,
-      available: false, note: "This D1 environment did not expose SQLite page statistics."
+      available: false,
+      note: "D1 did not return size_after metadata: " + String(error?.message || error)
     };
   }
 }
