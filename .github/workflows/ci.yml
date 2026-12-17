@@ -15,6 +15,23 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npm run check
-      - run: npm test
-      - run: npx wrangler deploy --dry-run --outdir /tmp/wrangler-dry-run
+      - name: Check Worker entrypoint
+        run: node --check src/index.js
+      - name: Check D1 module
+        run: node --check src/db.js
+      - name: Check security module
+        run: node --check src/security.js
+      - name: Check migration module
+        run: node --check src/migrate.js
+      - name: Check LLM adapters
+        run: node --check src/llm.js
+      - name: Check MCP client
+        run: node --check src/mcp.js
+      - name: Check durable workflow
+        run: node --check src/workflow.js
+      - name: Check UI module
+        run: node --check src/ui.js
+      - name: Run core tests
+        run: npm test
+      - name: Wrangler dry run
+        run: npx wrangler deploy --dry-run --outdir /tmp/wrangler-dry-run
