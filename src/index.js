@@ -1,6 +1,6 @@
 import {
   initDB, addMessage, createSession, claimSession, getMessages, getSession,
-  listSessions, updateSession, getSetting, putSetting, listMCP, getMCP,
+  listSessions, updateSession, deleteSession, getSetting, putSetting, listMCP, getMCP,
   deleteMCP, databaseUsage, cleanupOldLogs, getLoginAttempt,
   recordLoginFailure, clearLoginAttempt
 } from "./db.js";
@@ -216,6 +216,14 @@ async function api(request, env, path) {
     return json({ sessions: await listSessions(env.DB) });
   }
 
+  const deleteSessionMatch = path.match(/^\\/sessions\\/([^/]+)$/);
+  if (deleteSessionMatch && request.method === "DELETE") {
+    const id = decodeURIComponent(deleteSessionMatch[1]);
+    if (!await getSession(env.DB, id)) return json({ error: "Session not found." }, 404);
+    await deleteSession(env.DB, id);
+    return json({ ok: true, deleted: id });
+  }
+
   if (path.startsWith("/sessions/") && request.method === "GET") {
     const id = decodeURIComponent(path.slice("/sessions/".length));
     const session = await getSession(env.DB, id);
@@ -233,8 +241,8 @@ async function api(request, env, path) {
   if (path === "/chat" && request.method === "POST") {
     const body = await bodyJSON(request);
     const message = String(body.message || "").trim();
-    if (!message || message.length > 30000) {
-      return json({ error: "Message must contain 1–30,000 characters." }, 400);
+    if (!message || message.length > 500000) {
+      return json({ error: "Message must contain 1–500,000 characters including extracted file text." }, 400);
     }
 
     const effort = ["low", "medium", "high", "max"].includes(body.effort) ? body.effort : "medium";

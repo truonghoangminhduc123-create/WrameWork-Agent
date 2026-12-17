@@ -69,3 +69,30 @@
  .composer-select.effort-select{max-width:68px}
  .composer-controls{gap:1px}
 }
+
+.history-entry{position:relative;display:flex;min-width:0;align-items:center;border:1px solid transparent;border-radius:8px;transition:background .18s,border-color .18s}
+.history-entry:hover,.history-entry.active{border-color:#30323a;background:#1e2025}
+.history-entry .history-item{min-width:0;flex:1;border:0;background:transparent}
+.history-entry .history-item:hover,.history-entry.active .history-item{background:transparent}
+.history-more{display:grid;width:29px;height:29px;flex:0 0 29px;place-items:center;margin-right:3px;border:0;border-radius:7px;background:transparent;color:#888994;opacity:0;transition:opacity .15s,background .15s}
+.history-entry:hover .history-more,.history-entry.active .history-more,.history-more:focus-visible{opacity:1}
+.history-more:hover{background:#30313a;color:#f2eff6}
+.history-menu{position:absolute;z-index:35;top:calc(100% + 4px);right:5px;width:176px;padding:5px;border:1px solid #3b3d46;border-radius:10px;background:#202127;box-shadow:0 12px 32px #0008;animation:menu-in .16s cubic-bezier(.16,1,.3,1)}
+.history-menu button{display:flex;width:100%;min-height:34px;align-items:center;gap:8px;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:#efa0a7;text-align:left;font-size:10px}
+.history-menu button:hover{background:#30313a}
+@keyframes menu-in{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.attach-button{display:grid;width:30px;height:29px;flex:0 0 30px;place-items:center;border:1px solid transparent;border-radius:8px;background:transparent;color:#aaa6b4;transition:all .16s}
+.attach-button:hover{border-color:#393640;background:#24212a;color:#eee8f6}
+.hidden-file-input{display:none}
+.attachment-list{display:flex;flex-wrap:wrap;gap:7px;padding:5px 3px 9px}
+.attachment-chip{display:flex;max-width:100%;min-height:29px;align-items:center;gap:7px;padding:4px 7px;border:1px solid #40394a;border-radius:8px;background:#25212d;color:#d9cfee;font-size:9px;animation:chip-in .2s cubic-bezier(.16,1,.3,1)}
+.attachment-chip span{max-width:min(230px,55vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attachment-chip button{display:grid;width:19px;height:19px;flex:0 0 19px;place-items:center;border:0;border-radius:5px;background:transparent;color:#a9a0b8}
+.attachment-chip button:hover{background:#41384d;color:#fff}
+.file-error{padding:3px 5px 8px;color:#efa0a7;font-size:9px}
+@keyframes chip-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.composer-select{appearance:none;-webkit-appearance:none}
+.composer-select-wrap{gap:6px}
+@media(hover:none){.history-more{opacity:1}}
+@media(max-width:760px){.history-more{opacity:1}.history-menu{right:4px}.attachment-chip span{max-width:52vw}}
+@media(prefers-reduced-motion:reduce){.history-menu,.attachment-chip{animation:none!important}}
