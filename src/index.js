@@ -450,7 +450,7 @@ export default {
             "X-Frame-Options": "DENY",
             "Permissions-Policy": "camera=(),microphone=(),geolocation=()",
             "Content-Security-Policy":
-              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
               "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
           }
         });
