@@ -1,0 +1,174 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  AssistantRuntimeProvider, useLocalRuntime,
+  ThreadPrimitive, MessagePrimitive, ComposerPrimitive
+} from "@assistant-ui/react";
+import { Plus, PanelLeftClose, PanelLeftOpen, Settings2, Server, Cpu, MessageSquare, Send, Square, ChevronDown, Trash2, Check, X, RefreshCw, LogOut, Database, Wrench, Bot, Sparkles, Menu } from "lucide-react";
+import "./style.css";
+
+const api = async (path, options = {}) => {
+  const response = await fetch("/api" + path, {
+    credentials: "same-origin",
+    ...options,
+    headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Request failed (" + response.status + ")");
+  return data;
+};
+const sendJSON = (method, body) => ({ method, body: JSON.stringify(body) });
+const textOf = message => (message.content || []).filter(part => part.type === "text").map(part => part.text).join("\n");
+
+function Login({ onLogin }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError("");
+    try { await api("/login", sendJSON("POST", { password })); onLogin(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <main className="login-shell"><form className="login-card" onSubmit={submit}>
+    <div className="brand-mark"><Sparkles size={20}/></div><p className="eyebrow">PRIVATE AI WORKSPACE</p>
+    <h1>WrameWork-Agent</h1><p className="muted">Sign in to your private workspace.</p>
+    <label>Workspace password</label><input autoFocus type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter password" required/>
+    {error && <p className="error">{error}</p>}<button className="primary full" disabled={busy}>{busy?"Signing in…":"Continue"}</button>
+  </form></main>;
+}
+
+function ChatView({ sessionId, loadedMessages, providerId, effort, onNewSession, onSessionCreated, onRunFinished }) {
+  const sessionRef = useRef(sessionId);
+  const runtimeRef = useRef(null);
+  useEffect(() => { sessionRef.current = sessionId; }, [sessionId]);
+  const adapter = useMemo(() => ({
+    async run({ messages, abortSignal }) {
+      const last = [...messages].reverse().find(m => m.role === "user");
+      const prompt = last ? textOf(last) : "";
+      if (!prompt.trim()) throw new Error("Message is empty.");
+      const accepted = await api("/chat", sendJSON("POST", {
+        message: prompt, session_id: sessionRef.current || undefined,
+        provider_id: providerId || undefined, effort
+      }));
+      if (!sessionRef.current && accepted.session_id) {
+        sessionRef.current = accepted.session_id;
+        onSessionCreated(accepted.session_id);
+      }
+      const id = accepted.session_id;
+      let previousCount = 0;
+      for (;;) {
+        if (abortSignal.aborted) throw new DOMException("Cancelled", "AbortError");
+        const state = await api("/sessions/" + encodeURIComponent(id), { signal: abortSignal });
+        const rows = state.messages || [];
+        const assistant = rows.filter(m => m.role === "assistant").at(-1);
+        if (state.session.status !== "running" && assistant) {
+          onRunFinished();
+          return { content: [{ type: "text", text: assistant.content || "(No text response.)" }] };
+        }
+        if (state.session.status === "failed") {
+          const failure = rows.filter(m => m.role === "event").at(-1);
+          throw new Error(failure?.content || "Agent workflow failed.");
+        }
+        previousCount = rows.length;
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, 1000);
+          abortSignal.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Cancelled","AbortError")); }, { once: true });
+        });
+      }
+    }
+  }), [providerId, effort, onSessionCreated, onRunFinished]);
+  const runtime = useLocalRuntime(adapter);
+  runtimeRef.current = runtime;
+  useEffect(() => {
+    if (loadedMessages) runtime.thread.reset(loadedMessages);
+  }, [sessionId, loadedMessages]);
+  return <AssistantRuntimeProvider runtime={runtime}>
+    <div className="chat-stage">
+      <ThreadPrimitive.Root className="thread-root">
+        <ThreadPrimitive.Viewport className="thread-viewport">
+          <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }}/>
+          <ThreadPrimitive.Empty><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><button onClick={()=>runtime.thread.append({role:"user",content:[{type:"text",text:"Help me plan a project."}]})}>Plan a project <span>↗</span></button><button onClick={()=>runtime.thread.append({role:"user",content:[{type:"text",text:"Explain a complex topic clearly."}]})}>Explain a topic <span>↗</span></button></div></div></ThreadPrimitive.Empty>
+        </ThreadPrimitive.Viewport>
+        <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
+          <ComposerPrimitive.Input placeholder="Message WrameWork-Agent…" className="composer-input" rows={1}/>
+          <div className="composer-bottom"><span className="composer-hint">Enter to send · Shift + Enter for new line</span><div className="composer-actions"><ComposerPrimitive.Cancel className="icon-button stop" title="Stop"><Square size={15}/></ComposerPrimitive.Cancel><ComposerPrimitive.Send className="send-button" aria-label="Send"><Send size={16}/></ComposerPrimitive.Send></div></div>
+        </ComposerPrimitive.Root><p className="disclaimer">WrameWork-Agent can make mistakes. Verify important actions.</p></div>
+      </ThreadPrimitive.Root>
+    </div>
+  </AssistantRuntimeProvider>;
+}
+
+function UserMessage() { return <MessagePrimitive.Root className="message-row user-row"><div className="message-avatar user-avatar">YOU</div><div className="message-content"><MessagePrimitive.Content/></div></MessagePrimitive.Root>; }
+function AssistantMessage() { return <MessagePrimitive.Root className="message-row assistant-row"><div className="message-avatar"><Sparkles size={15}/></div><div className="message-content"><MessagePrimitive.Content/><MessagePrimitive.Error><div className="error"><MessagePrimitive.ErrorMessage/></div></MessagePrimitive.Error></div></MessagePrimitive.Root>; }
+
+function App() {
+  const [authed,setAuthed]=useState(false), [checking,setChecking]=useState(true);
+  const [sessions,setSessions]=useState([]), [active,setActive]=useState(null), [loaded,setLoaded]=useState(null);
+  const [providers,setProviders]=useState([]), [activeProvider,setActiveProvider]=useState("");
+  const [mcp,setMcp]=useState([]), [usage,setUsage]=useState(null);
+  const [view,setView]=useState("chat"), [collapsed,setCollapsed]=useState(false), [effort,setEffort]=useState("medium");
+  const [notice,setNotice]=useState(""), [busy,setBusy]=useState(false);
+  const [providerForm,setProviderForm]=useState(null), [mcpForm,setMcpForm]=useState(null), [systemPrompt,setSystemPrompt]=useState("");
+  const refresh = async () => {
+    const [s,p,m,u,settings] = await Promise.all([api("/sessions"),api("/providers"),api("/mcp"),api("/usage"),api("/settings")]);
+    setSessions(s.sessions||[]); setProviders(p.providers||[]); setActiveProvider(p.active_id||"");
+    setMcp(m.servers||[]); setUsage(u); setSystemPrompt(settings.system_prompt||"");
+  };
+  useEffect(()=>{ api("/sessions").then(()=>{setAuthed(true);return refresh();}).catch(()=>{}).finally(()=>setChecking(false)); },[]);
+  async function loadSession(id) {
+    setView("chat"); setBusy(true);
+    try { const data=await api("/sessions/"+encodeURIComponent(id)); setActive(id); setLoaded((data.messages||[]).filter(m=>["user","assistant"].includes(m.role)).map(m=>({role:m.role,content:[{type:"text",text:m.content||""}]}))); }
+    catch(e){setNotice(e.message);} finally{setBusy(false);}
+  }
+  function newChat(){setActive(null);setLoaded(null);setView("chat");}
+  async function created(id){setActive(id); await refresh();}
+  async function saveProvider(event){
+    event.preventDefault(); const f=providerForm; setBusy(true);
+    try { const result=await api("/providers",sendJSON("POST",{provider:f,activate:true})); setActiveProvider(result.active_id); setProviderForm(null); await refresh(); setNotice("Provider saved."); }
+    catch(e){setNotice(e.message);} finally{setBusy(false);}
+  }
+  async function saveMcp(event){
+    event.preventDefault(); setBusy(true);
+    try { await api("/mcp/sync",sendJSON("POST",mcpForm)); setMcpForm(null); await refresh(); setNotice("MCP server synced."); }
+    catch(e){setNotice(e.message);} finally{setBusy(false);}
+  }
+  async function logout(){await api("/logout",sendJSON("POST",{})).catch(()=>{});setAuthed(false);setSessions([]);setActive(null);}
+  if(checking)return <div className="loading-screen">Loading workspace…</div>;
+  if(!authed)return <Login onLogin={async()=>{setAuthed(true);await refresh().catch(e=>setNotice(e.message));}}/>;
+  const current=sessions.find(s=>s.id===active);
+  return <div className="app-shell">
+    <aside className={"sidebar "+(collapsed?"collapsed":"")}>
+      <div className="sidebar-brand"><div className="brand-mark small"><Sparkles size={17}/></div>{!collapsed&&<div><b>WrameWork</b><small>AGENT WORKSPACE</small></div>}</div>
+      <button className="new-chat" onClick={newChat}><Plus size={17}/>{!collapsed&&"New chat"}</button>
+      {!collapsed&&<div className="side-label">WORKSPACE</div>}
+      <nav className="nav-list">
+        <button className={view==="chat"?"selected":""} onClick={()=>setView("chat")}><MessageSquare size={17}/>{!collapsed&&"Conversations"}</button>
+        <button className={view==="models"?"selected":""} onClick={()=>setView("models")}><Cpu size={17}/>{!collapsed&&"Models & API"}</button>
+        <button className={view==="mcp"?"selected":""} onClick={()=>setView("mcp")}><Server size={17}/>{!collapsed&&"MCP servers"}</button>
+        <button className={view==="settings"?"selected":""} onClick={()=>setView("settings")}><Settings2 size={17}/>{!collapsed&&"Settings"}</button>
+      </nav>
+      {!collapsed&&<><div className="side-label history-label">RECENT</div><div className="history-list">{sessions.map(s=><button key={s.id} className={"history-item "+(active===s.id?"active":"")} onClick={()=>loadSession(s.id)}><MessageSquare size={14}/><span>{s.title||"New conversation"}</span></button>)}</div></>}
+      <div className="sidebar-footer"><button onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={17}/>{!collapsed&&"Collapse sidebar"}</button><button onClick={logout}><LogOut size={17}/>{!collapsed&&"Sign out"}</button></div>
+    </aside>
+    <main className="main-panel">
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setCollapsed(!collapsed)}><Menu size={18}/></button><div><div className="page-title">{view==="chat"?(current?.title||"New conversation"):view==="models"?"Models & API":view==="mcp"?"MCP servers":"Workspace settings"}</div><div className="page-subtitle">{view==="chat"?"Private agent workspace":view==="models"?"Manage model endpoints and credentials":view==="mcp"?"Connect external tools and services":"Storage, memory and account"}</div></div></div>
+      <div className="topbar-right">{view==="chat"&&<><select className="top-select" value={activeProvider} onChange={async e=>{await api("/providers/active",sendJSON("PUT",{id:e.target.value}));setActiveProvider(e.target.value);}}>{providers.map(p=><option key={p.id} value={p.id}>{p.name||p.model}</option>)}</select><select className="top-select effort" value={effort} onChange={e=>setEffort(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select></>}</div></header>
+      {notice&&<button className="notice" onClick={()=>setNotice("")}>{notice}<X size={14}/></button>}
+      {view==="chat"&&<ChatView key="assistant-thread" sessionId={active} loadedMessages={loaded} providerId={activeProvider} effort={effort} onSessionCreated={created} onRunFinished={()=>refresh().catch(()=>{})}/>}
+      {view==="models"&&<section className="settings-page"><div className="section-heading"><div><h1>Models & API</h1><p>Configure multiple model providers. Credentials stay encrypted in D1.</p></div><button className="primary" onClick={()=>setProviderForm({name:"",api_type:"openai",base_url:"https://api.openai.com/v1",model:"",api_key:"",max_context:32000,max_output_tokens:4096,temperature:0.2,timeout_ms:90000})}><Plus size={16}/> Add provider</button></div>
+        {providers.length===0&&<div className="empty-card">No providers configured yet. Add an API endpoint to start chatting.</div>}
+        <div className="provider-grid">{providers.map(p=><article className="provider-card" key={p.id}><div className="card-top"><div className="provider-icon"><Cpu size={18}/></div><span className={p.id===activeProvider?"status active-status":"status"}>{p.id===activeProvider?"ACTIVE":"SAVED"}</span></div><h3>{p.name||p.model}</h3><p className="muted">{p.model}</p><div className="endpoint">{p.base_url}</div><div className="card-actions"><button onClick={()=>setProviderForm({...p,api_key:""})}>Edit</button><button onClick={async()=>{try{const r=await api("/providers/"+p.id+"/test",sendJSON("POST",{}));setNotice(r.reply||"Connection OK");}catch(e){setNotice(e.message);}}}>Test</button><button className="danger-text" onClick={async()=>{if(confirm("Delete this provider?")){await api("/providers/"+p.id,{method:"DELETE"});await refresh();}}}><Trash2 size={14}/></button></div></article>)}</div>
+        {providerForm&&<div className="modal-backdrop"><form className="modal-card" onSubmit={saveProvider}><div className="modal-head"><h2>{providerForm.id?"Edit provider":"Add provider"}</h2><button type="button" className="icon-button" onClick={()=>setProviderForm(null)}><X/></button></div><div className="form-grid"><label>Display name<input value={providerForm.name||""} onChange={e=>setProviderForm({...providerForm,name:e.target.value})} required/></label><label>API protocol<select value={providerForm.api_type} onChange={e=>setProviderForm({...providerForm,api_type:e.target.value})}><option value="openai">OpenAI compatible</option><option value="anthropic">Anthropic Messages</option><option value="gemini">Google Gemini</option></select></label><label className="span-2">Base URL<input value={providerForm.base_url||""} onChange={e=>setProviderForm({...providerForm,base_url:e.target.value})} required/></label><label className="span-2">Model ID<input value={providerForm.model||""} onChange={e=>setProviderForm({...providerForm,model:e.target.value})} required/></label><label className="span-2">API key<input type="password" value={providerForm.api_key||""} onChange={e=>setProviderForm({...providerForm,api_key:e.target.value})} placeholder={providerForm.has_api_key?"Leave blank to keep saved key":"Enter API key"} autoComplete="new-password"/></label><label>Context tokens<input type="number" value={providerForm.max_context||32000} onChange={e=>setProviderForm({...providerForm,max_context:+e.target.value})}/></label><label>Max output tokens<input type="number" value={providerForm.max_output_tokens||4096} onChange={e=>setProviderForm({...providerForm,max_output_tokens:+e.target.value})}/></label><label>Temperature<input type="number" step="0.1" value={providerForm.temperature??0.2} onChange={e=>setProviderForm({...providerForm,temperature:+e.target.value})}/></label><label>Timeout (ms)<input type="number" value={providerForm.timeout_ms||90000} onChange={e=>setProviderForm({...providerForm,timeout_ms:+e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setProviderForm(null)}>Cancel</button><button className="primary" disabled={busy}>Save provider</button></div></form></div>}
+      </section>}
+      {view==="mcp"&&<section className="settings-page"><div className="section-heading"><div><h1>MCP servers</h1><p>Connect remote tools to your agent and control individual tools.</p></div><button className="primary" onClick={()=>setMcpForm({name:"",url:"",auth_type:"none",auth_config:{}})}><Plus size={16}/> Add server</button></div>
+        {mcp.length===0&&<div className="empty-card">No MCP servers connected.</div>}
+        <div className="mcp-list">{mcp.map(server=><article className="mcp-card" key={server.id}><div className="mcp-main"><div className="provider-icon"><Server size={18}/></div><div className="mcp-info"><h3>{server.name}</h3><p>{server.url}</p><small>{(server.tools||[]).length} tools discovered</small></div><label className="switch"><input type="checkbox" checked={!!server.enabled} onChange={async e=>{await api("/mcp/"+server.id+"/state",sendJSON("PUT",{enabled:e.target.checked}));await refresh();}}/><span/></label></div><div className="tools-list">{(server.tools||[]).map(tool=><label className="tool-row" key={tool.name}><span><Wrench size={13}/>{tool.name}</span><input type="checkbox" checked={tool.enabled!==false} onChange={async e=>{await api("/mcp/"+server.id+"/tools/"+encodeURIComponent(tool.name),sendJSON("PUT",{enabled:e.target.checked}));await refresh();}}/></label>)}</div><div className="card-actions"><button onClick={async()=>{try{await api("/mcp/sync",sendJSON("POST",{name:server.name,url:server.url,auth_type:server.auth_type,auth_config:server.auth_config}));await refresh();setNotice("MCP tools refreshed.");}catch(e){setNotice(e.message);}}}><RefreshCw size={14}/> Sync tools</button><button className="danger-text" onClick={async()=>{if(confirm("Remove this MCP server?")){await api("/mcp/"+server.id,{method:"DELETE"});await refresh();}}}><Trash2 size={14}/> Remove</button></div></article>)}</div>
+        {mcpForm&&<div className="modal-backdrop"><form className="modal-card" onSubmit={saveMcp}><div className="modal-head"><h2>Connect MCP server</h2><button type="button" className="icon-button" onClick={()=>setMcpForm(null)}><X/></button></div><div className="form-grid"><label className="span-2">Server name<input required value={mcpForm.name} onChange={e=>setMcpForm({...mcpForm,name:e.target.value})}/></label><label className="span-2">HTTPS endpoint<input required type="url" value={mcpForm.url} onChange={e=>setMcpForm({...mcpForm,url:e.target.value})} placeholder="https://example.com/mcp"/></label><label>Authentication<select value={mcpForm.auth_type} onChange={e=>setMcpForm({...mcpForm,auth_type:e.target.value})}><option value="none">None</option><option value="bearer">Bearer token</option></select></label>{mcpForm.auth_type==="bearer"&&<label>Bearer token<input type="password" value={mcpForm.auth_config?.token||""} onChange={e=>setMcpForm({...mcpForm,auth_config:{token:e.target.value}})}/></label>}</div><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setMcpForm(null)}>Cancel</button><button className="primary" disabled={busy}>Connect & sync</button></div></form></div>}
+      </section>}
+      {view==="settings"&&<section className="settings-page"><div className="section-heading"><div><h1>Workspace settings</h1><p>System behavior, database usage and maintenance.</p></div></div><article className="settings-card"><h3>System prompt</h3><p className="muted">Instructions used by the agent for every workflow.</p><textarea className="system-prompt" value={systemPrompt} onChange={e=>setSystemPrompt(e.target.value)}/><button className="primary" onClick={async()=>{try{await api("/settings",sendJSON("PUT",{llm:{base_url:providers[0]?.base_url,model:providers[0]?.model,api_type:providers[0]?.api_type,api_key:""},system_prompt:systemPrompt}));setNotice("System prompt saved.");}catch(e){setNotice("Could not save system prompt with the legacy settings endpoint: "+e.message);}}}>Save system prompt</button></article><article className="settings-card"><div className="card-top"><div><h3>D1 database</h3><p className="muted">Usage reported by Cloudflare D1.</p></div><Database size={20}/></div><div className="usage-value">{usage?.available?Math.round(usage.percent)+"%":"Unavailable"}</div><p className="muted">{usage?.note||"Database storage usage"}</p><button className="secondary" onClick={async()=>{if(confirm("Run the configured log cleanup? Conversation records are not reset.")){const r=await api("/cleanup",sendJSON("POST",{}));setNotice("Cleanup completed. Deleted "+r.deleted+" old log records.");await refresh();}}}>Run log cleanup</button></article></section>}
+    </main>
+  </div>;
+}
+
+createRoot(document.getElementById("root")).render(<React.StrictMode><App/></React.StrictMode>);
