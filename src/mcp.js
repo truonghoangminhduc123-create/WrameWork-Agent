@@ -320,11 +320,16 @@ function sanitizeSchema(schema, depth = 0) {
 
 function normalizeTools(serverId, serverName, remoteTools, oldTools = []) {
   const previous = new Map(oldTools.map(tool => [tool.name, tool]));
+  const names = new Set();
   return remoteTools.map(tool => {
-    const old = previous.get(tool.name);
+    const name = typeof tool?.name === "string" ? tool.name.trim() : "";
+    if (!name || name.length > 128) throw new Error("MCP returned a tool with an invalid name.");
+    if (names.has(name)) throw new Error("MCP returned duplicate tool names: " + name);
+    names.add(name);
+    const old = previous.get(name);
     return {
-      name: String(tool.name).slice(0, 128),
-      api_name: safeToolName(serverId, tool.name),
+      name,
+      api_name: safeToolName(serverId, name),
       description: String(tool.description || "").slice(0, 4000),
       inputSchema: sanitizeSchema(tool.inputSchema),
       enabled: old ? old.enabled !== false : true,
