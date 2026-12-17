@@ -83,7 +83,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
   useEffect(() => {
     if (loadedMessages) runtime.thread.reset(loadedMessages);
   }, [sessionId, loadedMessages]);
-  return <AssistantRuntimeProvider runtime={runtime}>
+  useEffect(() => {\n    if (resetKey > 0) { sessionRef.current = null; runtime.thread.reset([]); }\n  }, [resetKey]);\n  return <AssistantRuntimeProvider runtime={runtime}>
     <div className="chat-stage">
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
