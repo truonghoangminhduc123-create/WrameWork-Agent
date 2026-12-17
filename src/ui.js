@@ -33,6 +33,67 @@ summary{cursor:pointer;color:var(--tblr-secondary);font-size:.8rem}pre{white-spa
 .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--tblr-bg-surface);color:var(--tblr-body-color);border:1px solid var(--tblr-border-color);padding:.75rem 1rem;border-radius:var(--tblr-border-radius);z-index:1100;max-width:90vw;box-shadow:var(--tblr-box-shadow)}
 input:not([type=checkbox]),select,textarea{max-width:100%}
 @media(max-width:768px){.app-shell{grid-template-columns:1fr}.sidebar{position:fixed;z-index:1040;inset:0 auto 0 0;width:min(290px,86vw);transform:translateX(-105%);transition:transform .22s;box-shadow:var(--tblr-box-shadow)}.sidebar.open{transform:none}.overlay.show{display:block;position:fixed;inset:0;background:#0008;z-index:1030}.drawer{display:inline-flex}.topbar{padding:0 .75rem}.messages{padding:1rem .75rem}.composer-wrap{padding:.5rem .6rem max(.6rem,env(safe-area-inset-bottom))}.welcome{margin:8vh .4rem 0}.settings-grid{grid-template-columns:1fr}.full{grid-column:auto}.status.hint{display:none}}
+
+/* WrameWork — quiet, editorial chat workspace */
+:root{--wr-bg:#faf9f6;--wr-panel:#f2f1ed;--wr-line:#e8e5df;--wr-text:#292825;--wr-muted:#88847c;--wr-accent:#c46b4b;--wr-accent-dark:#a95539;--wr-user:#f0eee9}
+html,body{background:var(--wr-bg)!important;color:var(--wr-text)!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+body[data-bs-theme=dark]{--tblr-body-bg:var(--wr-bg);--tblr-body-color:var(--wr-text);--tblr-bg-surface:var(--wr-bg);--tblr-bg-surface-secondary:var(--wr-panel);--tblr-border-color:var(--wr-line);--tblr-secondary:#88847c;--tblr-primary:var(--wr-accent);--tblr-primary-lt:#f7e9e2;--tblr-primary-border-subtle:#ead1c6;color-scheme:light}
+.app-shell{grid-template-columns:264px minmax(0,1fr);background:var(--wr-bg)}
+.sidebar{background:#f3f2ee!important;border-right:1px solid var(--wr-line)!important;padding:22px 16px!important}
+.sidebar .navbar-brand{font-size:14px;font-weight:650;letter-spacing:-.02em;color:#33312d!important;margin:3px 8px 28px}
+.sidebar .avatar{background:#c46b4b!important;border-radius:10px!important}
+.sidebar .btn-primary{background:#34332f!important;border-color:#34332f!important;color:#fff!important;border-radius:9px!important;box-shadow:none!important}
+.sidebar .btn-outline-secondary,.sidebar .btn-icon{background:transparent!important;border-color:transparent!important;color:#625f58!important}
+.sidebar .btn-outline-secondary:hover,.sidebar .btn-icon:hover{background:#e9e7e1!important}
+.sidebar .text-uppercase{font-size:10px!important;letter-spacing:.12em;color:#99948b!important;padding:0 8px}
+.session{border-radius:8px!important;padding:9px 10px!important;color:#6e6a63!important;font-size:13px}
+.session:hover{background:#e9e7e1!important;color:#302f2b!important}
+.session.active{background:#e8e5de!important;border-color:transparent!important;color:#302f2b!important}
+.main{background:var(--wr-bg)!important}
+.topbar{min-height:62px!important;background:rgba(250,249,246,.94)!important;border-bottom:1px solid var(--wr-line)!important;padding:0 30px!important;backdrop-filter:blur(12px)}
+.topbar #chatTitle{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.topbar .small{color:#a09b92!important;font-size:11px!important}
+.topbar .badge{background:#eeede8!important;color:#777269!important;font-weight:550;border-radius:20px;padding:6px 10px}
+.messages{padding:44px max(24px,calc((100% - 760px)/2)) 32px!important}
+.welcome{max-width:680px;margin:13vh auto 0!important}
+.welcome>.avatar{display:none}
+.welcome h1{font-size:clamp(29px,4vw,39px)!important;line-height:1.18!important;letter-spacing:-.055em!important;font-weight:570!important;color:#292825!important;margin:0 0 15px!important}
+.welcome p{font-size:15px!important;line-height:1.75;color:#858078!important;max-width:530px}
+.welcome .row-cards{display:none}
+.message{max-width:760px!important;margin:0 auto 27px!important}
+.role{font-size:11px!important;letter-spacing:.02em!important;text-transform:none!important;font-weight:600!important;color:#777269!important;margin:0 0 9px 2px!important}
+.bubble{border:0!important;border-radius:0!important;background:transparent!important;padding:0!important;color:#373631!important;font-size:15px!important;line-height:1.85!important;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user{display:flex;flex-direction:column;align-items:flex-end}
+.message.user .role{width:100%;text-align:right}
+.message.user .bubble{background:var(--wr-user)!important;border:1px solid #eae7e0!important;border-radius:18px!important;padding:12px 16px!important;max-width:min(88%,620px);text-align:left}
+.message.event .bubble{font-size:12px!important;color:#9a958c!important;background:#f4f2ed!important;border-radius:8px!important;padding:8px 11px!important;line-height:1.55!important}
+.detail{border:1px solid var(--wr-line)!important;border-radius:10px!important;background:#f5f4f0!important;padding:12px 14px!important}
+.detail summary{color:#817b72!important}
+.detail pre{color:#69645c!important}
+.composer-wrap{padding:14px 24px max(24px,env(safe-area-inset-bottom))!important;background:linear-gradient(transparent,var(--wr-bg) 20%)!important}
+.composer{max-width:760px!important;border:1px solid #dedbd4!important;border-radius:17px!important;background:#fff!important;padding:13px 14px 10px!important;box-shadow:0 5px 22px #3a30200a!important;transition:border-color .15s,box-shadow .15s}
+.composer:focus-within{border-color:#c9a99b!important;box-shadow:0 0 0 3px #c46b4b12!important}
+.composer textarea{font:15px/1.6 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;color:#33312d!important;min-height:58px!important;padding:4px 3px!important}
+.composer textarea::placeholder{color:#aaa59c!important}
+.composer-foot{margin-top:7px!important}
+.composer-tools select{border:0!important;background:#f3f1ec!important;border-radius:7px!important;color:#777168!important;font-size:11px!important;padding:5px 24px 5px 9px!important}
+.composer .status{font-size:11px!important;color:#aaa49a!important}
+.composer #send{background:#34332f!important;border-color:#34332f!important;color:#fff!important;border-radius:9px!important;padding:7px 13px!important;font-size:12px!important}
+.composer #send:hover{background:#4a4842!important}
+.composer #send:disabled{opacity:.45}
+.modal-shell{background:#26231f66!important;backdrop-filter:blur(7px)!important}
+.settings-card{border:1px solid var(--wr-line)!important;border-radius:16px!important;box-shadow:0 20px 80px #211b1422!important;background:#fbfaf7!important;color:var(--wr-text)!important}
+.settings-card .card-header,.settings-card .card-body{background:transparent!important;border-color:var(--wr-line)!important}
+.settings-card h3{font-size:15px!important;font-weight:650!important;letter-spacing:-.02em}
+.settings-card label{font-size:10px!important;letter-spacing:.07em;color:#8a857c!important}
+.settings-card .form-control,.settings-card .form-select{border-color:#e2ded6!important;border-radius:8px!important;background:#fff!important;color:#37352f!important;box-shadow:none!important}
+.settings-card .btn-primary{background:#34332f!important;border-color:#34332f!important}
+.settings-card .btn-outline-secondary{border-color:#dedbd4!important;color:#5d5952!important}
+.settings-card .server,.settings-card .tool{background:#f7f6f2!important;border-color:#e8e5df!important;border-radius:10px!important}
+.bar{background:#e9e6df!important}
+.login-card,.card-md{border-radius:16px!important;border:1px solid #e8e5df!important;box-shadow:0 14px 50px #332b1c0d!important}
+.btn,.form-control,.form-select{box-shadow:none}
+@media(max-width:768px){.app-shell{grid-template-columns:1fr}.sidebar{background:#f3f2ee!important}.topbar{padding:0 14px!important}.messages{padding:30px 16px 24px!important}.welcome{margin:11vh 5px 0!important}.welcome h1{font-size:30px!important}.composer-wrap{padding:8px 12px max(14px,env(safe-area-inset-bottom))!important}.composer{border-radius:14px!important}.message.user .bubble{max-width:94%}}
 </style></head><body data-bs-theme="dark">
 <div id="root"><div class="container container-tight min-vh-100 d-flex flex-column justify-content-center py-5"><div class="text-center mb-4"><span class="avatar avatar-xl bg-primary text-white">W</span><h1 class="h2 mt-3">WrameWork-Agent</h1><div class="text-secondary">Your private AI workspace</div></div><div class="card card-md"><div class="card-body"><h2 class="h3 text-center mb-2">Welcome back</h2><p class="text-secondary text-center mb-4">Sign in to continue to your workspace.</p><form id="loginForm"><div class="mb-3"><label class="form-label">Admin password</label><input id="password" class="form-control" type="password" autocomplete="current-password" placeholder="Enter your password" required autofocus></div><button class="btn btn-primary w-100" type="submit">Unlock workspace</button><p id="loginError" class="text-danger mt-3 mb-0" role="alert"></p></form></div></div><div class="text-center text-secondary mt-3 small">Private · Encrypted · Cloudflare D1</div></div></div>
 <div class="modal-shell" id="settingsModal"><div class="card card-lg settings-card">
