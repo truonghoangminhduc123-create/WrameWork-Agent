@@ -216,7 +216,7 @@ async function api(request, env, path) {
     return json({ sessions: await listSessions(env.DB) });
   }
 
-  const deleteSessionMatch = path.match(/^\\/sessions\\/([^/]+)$/);
+  const deleteSessionMatch = path.match(/^\/sessions\/([^/]+)$/);
   if (deleteSessionMatch && request.method === "DELETE") {
     const id = decodeURIComponent(deleteSessionMatch[1]);
     if (!await getSession(env.DB, id)) return json({ error: "Session not found." }, 404);
