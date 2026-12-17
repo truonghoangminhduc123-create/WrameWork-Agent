@@ -9,7 +9,6 @@ import {
   syncServer, setToolState, setServerState, removeServer, validateMCPUrl
 } from "./mcp.js";
 import { complete } from "./llm.js";
-import { handleHyoaiRequest, HYOAI_ORIGIN } from "./hyoai.js";
 import { migrateLegacySecrets } from "./migrate.js";
 export { AgentWorkflow } from "./workflow.js";
 
@@ -337,11 +336,19 @@ export default {
       const url = new URL(request.url);
 
       if (url.pathname === "/" && request.method === "GET") {
-        return Response.redirect("https://tools.zenetys.com/tool/hyoai/", 302);
-      }
-
-      if (url.pathname.startsWith("/v1/")) {
-        return await handleHyoaiRequest(request, env, url.pathname, HYOAI_ORIGIN);
+        return new Response(HTML, {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "same-origin",
+            "X-Frame-Options": "DENY",
+            "Permissions-Policy": "camera=(),microphone=(),geolocation=()",
+            "Content-Security-Policy":
+              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+              "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          }
+        });
       }
 
       if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 });
