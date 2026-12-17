@@ -53,7 +53,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
       }));
       if (!sessionRef.current && accepted.session_id) {
         sessionRef.current = accepted.session_id;
-        onSessionCreated(accepted.session_id);
+        callbacksRef.current.onSessionCreated(accepted.session_id);
       }
       const id = accepted.session_id;
       for (;;) {
@@ -66,7 +66,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
           throw new Error(failure?.content || "Agent workflow failed.");
         }
         if (state.session.status !== "running" && assistant) {
-          onRunFinished();
+          callbacksRef.current.onRunFinished();
           return { content: [{ type: "text", text: assistant.content || "(No text response.)" }] };
         }
         await new Promise((resolve, reject) => {
@@ -75,7 +75,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, effort, onS
         });
       }
     }
-  }), [providerId, effort, onSessionCreated, onRunFinished]);
+  }), [providerId, effort]);
   const runtime = useLocalRuntime(adapter);
   runtimeRef.current = runtime;
   useEffect(() => {
