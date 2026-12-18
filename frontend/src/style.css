@@ -822,3 +822,55 @@ body {
 @media (prefers-reduced-motion:reduce) {
   .modal-backdrop,.modal-card { animation:none!important; }
 }
+
+
+/* Compact centered dialog: render in document.body via React portal to escape
+   transformed/scrolling settings containers and their clipping layers. */
+.modal-backdrop {
+  position:fixed!important; inset:0!important; z-index:9999!important;
+  display:grid!important; place-items:center!important;
+  overflow-y:auto!important; overscroll-behavior:contain;
+  padding:24px!important;
+  background:rgb(0 0 0 / .78)!important;
+  backdrop-filter:blur(16px) saturate(.7)!important;
+}
+.modal-card {
+  position:relative!important; flex:none!important;
+  width:min(500px,100%)!important;
+  max-height:min( min(78dvh,700px), calc(100dvh - 48px) )!important;
+  min-height:0!important; margin:auto!important;
+  overflow-x:hidden!important; overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  border-radius:18px!important;
+  padding:22px!important;
+  scrollbar-gutter:stable;
+}
+.modal-card .modal-head {
+  position:sticky!important; top:-22px!important;
+  margin-top:-10px!important; padding:10px 0 14px!important;
+  background:linear-gradient(180deg,#121920 78%,rgb(18 25 32 / .94))!important;
+}
+.modal-card .modal-actions {
+  position:sticky!important; bottom:-22px!important;
+  margin:12px -1px -12px!important; padding:13px 0 2px!important;
+  background:linear-gradient(0deg,#0b1015 78%,rgb(11 16 21 / .94))!important;
+}
+.modal-card .form-grid { gap:12px!important; }
+.modal-card .form-grid label { gap:6px!important; }
+.modal-card .form-grid input,.modal-card .form-grid select {
+  min-height:38px!important; padding:8px 10px!important;
+}
+@media(max-width:760px) {
+  .modal-backdrop {
+    display:grid!important; place-items:center!important;
+    padding:max(16px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))!important;
+  }
+  .modal-card {
+    width:min(100%,480px)!important;
+    max-height:calc(100dvh - max(32px,env(safe-area-inset-top) + env(safe-area-inset-bottom)))!important;
+    padding:19px 17px max(18px,env(safe-area-inset-bottom))!important;
+    border-radius:18px!important;
+  }
+  .modal-card .modal-head { top:-19px!important; }
+  .modal-card .modal-actions { bottom:calc(-1 * max(18px,env(safe-area-inset-bottom)))!important; }
+}
