@@ -19,7 +19,7 @@ function retryable(error) {
     status >= 500 || /network|fetch failed|temporarily unavailable|timeout|timed out/i.test(error?.message || "");
 }
 
-async function withRetry(fn, attempts = 15) {
+async function withRetry(fn, attempts = 15, onRetry = async () => {}) {
   let last;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -27,6 +27,7 @@ async function withRetry(fn, attempts = 15) {
     } catch (error) {
       last = error;
       if (!retryable(error) || i === attempts - 1) throw error;
+      await onRetry({ attempt: i + 2, total: attempts, error });
       await new Promise(resolve => setTimeout(resolve, 5000));
     }
   }
@@ -182,7 +183,7 @@ async function makeContext(db, sessionId, system, config) {
 
 export class AgentWorkflow extends WorkflowEntrypoint {
   async run(event, step) {
-    const { sessionId, effort = "medium", providerId } = event.payload || {};
+    const { sessionId, effort = "medium", providerId, modelId } = event.payload || {};
     if (!sessionId) throw new Error("Workflow payload is missing sessionId.");
 
     const selectedEffort = Object.hasOwn(MAX_TURNS, effort) ? effort : "medium";
@@ -202,7 +203,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       if (!stored?.api_key_box) throw new Error("AI provider is not configured. Open Models and save an API key.");
       const apiKey = await unseal(stored.api_key_box, this.env.ENCRYPTION_KEY);
       if (!apiKey) throw new Error("The saved provider API key could not be decrypted. Check ENCRYPTION_KEY.");
-      const config = { ...stored, api_key: apiKey };
+      const config = { ...stored, model: String(modelId || stored.model || ""), api_key: apiKey };
       delete config.api_key_box;
 
       const system = await step.do("load-system-prompt", () => getSetting(db, "system_prompt", DEFAULT_SYSTEM));
@@ -235,7 +236,8 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           () => makeContext(db, sessionId, system || DEFAULT_SYSTEM, config));
 
         const answer = await step.do("model-turn-" + turn, { retries: { limit: 0 } },
-          () => withRetry(() => complete(config, context, tools, selectedEffort), 15));
+          () => withRetry(() => complete(config, context, tools, selectedEffort), 15, info =>
+            addMessage(db, sessionId, "event", "Retrying model request (" + info.attempt + "/15) after " + (info.error?.status ? "HTTP " + info.error.status : "a network/timeout error") + ": " + String(info.error?.message || "Temporary provider failure").slice(0, 240))));
 
         const calls = normalizeToolCalls(answer.tool_calls);
         if (!calls.length) {
@@ -350,7 +352,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
     } catch (error) {
       const message = String(error?.message || "Unknown workflow error").slice(0, 2000);
       await step.do("persist-workflow-failure", { retries: { limit: 0 } }, () =>
-        addMessage(this.env.DB, sessionId, "event", "Agent stopped: " + message)).catch(() => null);
+        addMessage(this.env.DB, sessionId, "event", "Request failed: " + message)).catch(() => null);
       await step.do("mark-workflow-failed", { retries: { limit: 0 } }, () =>
         updateSession(this.env.DB, sessionId, { status: "failed" })).catch(() => null);
       throw error;

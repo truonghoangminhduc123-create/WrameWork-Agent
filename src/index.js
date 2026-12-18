@@ -145,7 +145,7 @@ function validateProviderInput(input) {
   const baseUrl = String(input.base_url || "").trim();
   const model = String(input.model || "").trim().slice(0, 200);
   const name = String(input.name || model).trim().slice(0, 80);
-  if (!name || !baseUrl || !model) throw Object.assign(new Error("Name, Base URL and Model ID are required."), { status: 400 });
+  if (!name || !baseUrl) throw Object.assign(new Error("Display name and Base URL are required."), { status: 400 });
   let parsed;
   try { parsed = new URL(baseUrl); if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error(); }
   catch { throw Object.assign(new Error("Base URL must be a valid HTTP(S) URL without embedded credentials."), { status: 400 }); }
@@ -298,7 +298,7 @@ async function api(request, env, path) {
       if (!selectedProvider?.api_key_box) throw Object.assign(new Error("Choose and configure a provider in Models first."), { status: 400 });
       const workflow = await env.AGENT_WORKFLOW.create({
         id: crypto.randomUUID(),
-        params: { sessionId, effort, providerId: selectedProvider.id }
+        params: { sessionId, effort, providerId: selectedProvider.id, modelId: String(body.model_id || selectedProvider.model || "").slice(0, 200) }
       });
       await updateSession(env.DB, sessionId, { workflow_id: workflow.id, effort });
       return json({ accepted: true, session_id: sessionId, workflow_id: workflow.id }, 202);
@@ -417,6 +417,37 @@ async function api(request, env, path) {
     if (!store.providers.some(provider => provider.id === body.id)) return json({ error: "Provider not found." }, 404);
     await putSetting(env.DB, "active_provider_id", body.id);
     return json({ ok: true, active_id: body.id });
+  }
+
+  const providerModels = path.match(/^\/providers\/([^/]+)\/models$/);
+  if (providerModels && request.method === "GET") {
+    const store = await providerStore(env.DB);
+    const provider = store.providers.find(item => item.id === decodeURIComponent(providerModels[1]));
+    if (!provider?.api_key_box) return json({ error: "Provider not found or API key missing." }, 404);
+    const key = await unseal(provider.api_key_box, env.ENCRYPTION_KEY);
+    const base = String(provider.base_url || "").replace(/\/$/, "");
+    let url, headers = {};
+    if (provider.api_type === "anthropic") {
+      url = (base.endsWith("/models") ? base : base + "/models") + "?limit=1000";
+      headers = { "x-api-key": key, "anthropic-version": "2023-06-01" };
+    } else if (provider.api_type === "gemini") {
+      url = (base.endsWith("/models") ? base : base + "/models") + "?key=" + encodeURIComponent(key);
+    } else {
+      const root = base.replace(/\/chat\/completions$/, "");
+      url = root.endsWith("/models") ? root : root + "/models";
+      headers = { Authorization: "Bearer " + key };
+    }
+    let response;
+    try { response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) }); }
+    catch (error) { return json({ error: "Could not reach provider model catalogue: " + String(error?.message || error) }, 502); }
+    const raw = await response.json().catch(() => ({}));
+    if (!response.ok) return json({ error: raw?.error?.message || raw?.message || ("Provider returned HTTP " + response.status), status: response.status }, response.status >= 400 && response.status < 500 ? response.status : 502);
+    let models = [];
+    if (provider.api_type === "gemini") models = (raw.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => ({ id: String(m.name || "").replace(/^models\//, ""), name: m.displayName || m.name }));
+    else models = (raw.data || raw.models || []).map(m => ({ id: String(m.id || m.name || ""), name: String(m.display_name || m.displayName || m.id || m.name || "") }));
+    models = models.filter(m => m.id && !m.id.toLowerCase().includes("embedding")).sort((a,b)=>a.id.localeCompare(b.id));
+    if (!models.length) return json({ error: "Provider returned no usable chat models. Check its API compatibility and Base URL." }, 502);
+    return json({ models });
   }
 
   const providerTest = path.match(/^\/providers\/([^/]+)\/test$/);
