@@ -1,7 +1,7 @@
 import {
   initDB, addMessage, createSession, claimSession, claimProcessSlot, releaseProcessSlot, getMessages, getSession,
   listSessions, updateSession, deleteSession, getSetting, putSetting, listMCP, getMCP,
-  deleteMCP, databaseUsage, cleanupOldLogs, getLoginAttempt,
+  deleteMCP, saveMCP, databaseUsage, cleanupOldLogs, getLoginAttempt,
   recordLoginFailure, clearLoginAttempt
 } from "./db.js";
 import { createSessionCookie, verifySessionCookie, getCookie, seal, unseal } from "./security.js";
@@ -162,6 +162,38 @@ function validateProviderInput(input) {
     send_reasoning_effort: !!input.send_reasoning_effort,
     supports_thinking: !!input.supports_thinking
   };
+}
+
+async function oauthCallback(request, env) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  const providerError = url.searchParams.get("error_description") || url.searchParams.get("error");
+  const fail = message => Response.redirect(new URL("/?mcp_oauth_error=" + encodeURIComponent(message.slice(0,180)), url.origin), 303);
+  if (!state || !/^[a-f0-9]{64}$/.test(state)) return fail("Invalid OAuth state.");
+  const pending = await env.DB.prepare("SELECT * FROM mcp_oauth_states WHERE state=?").bind(state).first();
+  if (!pending) return fail("OAuth state is missing or already used.");
+  await env.DB.prepare("DELETE FROM mcp_oauth_states WHERE state=?").bind(state).run();
+  if (Number(pending.expires_at) < Date.now()) return fail("OAuth authorization expired. Please try again.");
+  if (providerError || !code) return fail(providerError || "OAuth authorization code was not returned.");
+  const config = await unseal(pending.config_box, env.ENCRYPTION_KEY);
+  const verifierData = await unseal(pending.verifier_box, env.ENCRYPTION_KEY);
+  const body = new URLSearchParams({ grant_type:"authorization_code", code, client_id:config.client_id, redirect_uri:pending.redirect_uri, code_verifier:verifierData.verifier });
+  if (config.client_secret) body.set("client_secret",config.client_secret);
+  const tokenUrl = validateMCPUrl(config.token_url,env.MCP_ALLOWED_HOSTS);
+  const response = await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,redirect:"error",signal:AbortSignal.timeout(20000)});
+  const tokenData = await response.json().catch(()=>null);
+  if (!response.ok || !tokenData?.access_token) return fail("OAuth token exchange failed (HTTP "+response.status+").");
+  const expiresIn = Math.max(60,Math.min(86400,Number(tokenData.expires_in)||3600));
+  config.grant_type="authorization_code";
+  config.cached={access_token:tokenData.access_token,refresh_token:tokenData.refresh_token||null,expires_at:Date.now()+expiresIn*1000};
+  const server=await getMCP(env.DB,pending.server_id);
+  if (!server) return fail("MCP server draft no longer exists.");
+  server.auth_config={encrypted:await seal(config,env.ENCRYPTION_KEY)};
+  await saveMCP(env.DB,server);
+  try { await syncServer(env.DB,env,{id:server.id,name:server.name,url:server.url,auth_type:"oauth",auth_config:{}}); }
+  catch(error) { return fail("OAuth succeeded but MCP connection failed: "+(error.message||"unknown error")); }
+  return Response.redirect(new URL("/?mcp_oauth=success",url.origin),303);
 }
 
 async function api(request, env, path) {
@@ -412,6 +444,35 @@ async function api(request, env, path) {
     return json({ servers: servers.map(safeServer) });
   }
 
+  if (path === "/mcp/oauth/start" && request.method === "POST") {
+    const body = await bodyJSON(request);
+    if (!body.name || !body.url || !body.auth_config?.client_id || !body.auth_config?.authorization_url || !body.auth_config?.token_url) return json({ error: "Server name, MCP endpoint, Client ID, Authorization URL and Token URL are required." }, 400);
+    const mcpUrl = validateMCPUrl(body.url, env.MCP_ALLOWED_HOSTS);
+    const authUrl = validateMCPUrl(body.auth_config.authorization_url, env.MCP_ALLOWED_HOSTS);
+    const tokenUrl = validateMCPUrl(body.auth_config.token_url, env.MCP_ALLOWED_HOSTS);
+    const id = body.id || crypto.randomUUID();
+    const existing = await getMCP(env.DB, id);
+    if (!existing && (await listMCP(env.DB)).length >= 20) return json({ error: "MCP server limit reached (20)." }, 400);
+    const config = { ...body.auth_config, authorization_url: authUrl, token_url: tokenUrl, grant_type: "authorization_code" };
+    delete config.cached;
+    const server = { id, name: String(body.name).trim().slice(0,80), url: mcpUrl, auth_type: "oauth", auth_config: { encrypted: await seal(config, env.ENCRYPTION_KEY) }, tools: existing?.tools || [], enabled: true };
+    await saveMCP(env.DB, server);
+    const state = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
+    const verifier = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
+    const challengeBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(challengeBytes))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+    const redirectUri = new URL("/api/oauth/mcp/callback", request.url).toString();
+    await env.DB.prepare("INSERT INTO mcp_oauth_states(state,server_id,verifier_box,config_box,redirect_uri,expires_at) VALUES(?,?,?,?,?,?)")
+      .bind(state,id,await seal({ verifier },env.ENCRYPTION_KEY),await seal(config,env.ENCRYPTION_KEY),redirectUri,Date.now()+10*60*1000).run();
+    const authorize = new URL(authUrl);
+    authorize.searchParams.set("response_type","code"); authorize.searchParams.set("client_id",config.client_id);
+    authorize.searchParams.set("redirect_uri",redirectUri); authorize.searchParams.set("state",state);
+    authorize.searchParams.set("code_challenge",challenge); authorize.searchParams.set("code_challenge_method","S256");
+    if (config.scope) authorize.searchParams.set("scope",config.scope);
+    authorize.searchParams.set("resource",mcpUrl);
+    return json({ authorize_url: authorize.toString(), redirect_uri: redirectUri });
+  }
+
   if (path === "/mcp/sync" && request.method === "POST") {
     const body = await bodyJSON(request);
     if (!body.name || !body.url) return json({ error: "Server name and HTTPS endpoint are required." }, 400);
@@ -459,6 +520,8 @@ export default {
     try {
       await ensureSchema(env.DB, env);
       const url = new URL(request.url);
+
+      if (url.pathname === "/api/oauth/mcp/callback" && request.method === "GET") return await oauthCallback(request, env);
 
       if (url.pathname.startsWith("/api/")) {
         if (url.pathname === "/api/health") return json({ ok: true, service: "WrameWork-Agent" });

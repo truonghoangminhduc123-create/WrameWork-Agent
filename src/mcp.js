@@ -124,44 +124,33 @@ async function authHeaders(server, env) {
     if (config.cached?.access_token && Number(config.cached.expires_at) > Date.now() + 30000) {
       headers.Authorization = "Bearer " + config.cached.access_token;
     } else {
-      if (!config.token_url || !config.client_id || !config.client_secret) {
-        throw new Error("OAuth client-credentials settings are incomplete.");
-      }
+      if (!config.token_url || !config.client_id) throw new Error("OAuth token endpoint and Client ID are required.");
       const tokenUrl = validateMCPUrl(config.token_url, env.MCP_ALLOWED_HOSTS);
-      const body = new URLSearchParams({
-        grant_type: "client_credentials",
-        client_id: config.client_id,
-        client_secret: config.client_secret
-      });
-      if (config.scope) body.set("scope", config.scope);
-
+      const grantType = config.grant_type || "client_credentials";
+      const body = new URLSearchParams({ grant_type: grantType, client_id: config.client_id });
+      if (grantType === "refresh_token") {
+        if (!config.cached?.refresh_token) throw new Error("OAuth session expired. Re-authorize this MCP server.");
+        body.set("refresh_token", config.cached.refresh_token);
+      } else if (grantType === "client_credentials") {
+        if (!config.client_secret) throw new Error("OAuth Client Secret is required.");
+        body.set("client_secret", config.client_secret);
+        if (config.scope) body.set("scope", config.scope);
+      } else {
+        throw new Error("Unsupported OAuth grant type.");
+      }
       const response = await fetch(tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-        body,
-        redirect: "error",
-        signal: AbortSignal.timeout(20000)
+        body, redirect: "error", signal: AbortSignal.timeout(20000)
       });
       let tokenData;
       try { tokenData = await parseResponse(response); }
-      catch (error) {
-        if (!response.ok) {
-          const failure = new Error("OAuth token request failed (HTTP " + response.status + ").");
-          failure.status = response.status;
-          failure.retryable = response.status === 429 || response.status >= 500;
-          throw failure;
-        }
-        throw error;
-      }
-      if (!response.ok || !tokenData?.access_token) {
-        const failure = new Error("OAuth token request failed (HTTP " + response.status + ").");
-        failure.status = response.status;
-        failure.retryable = response.status === 429 || response.status >= 500;
-        throw failure;
-      }
+      catch (error) { if (!response.ok) throw Object.assign(new Error("OAuth token request failed (HTTP " + response.status + ")."), { status: response.status }); throw error; }
+      if (!response.ok || !tokenData?.access_token) throw Object.assign(new Error("OAuth token request failed (HTTP " + response.status + ")."), { status: response.status });
       const expiresIn = Math.max(60, Math.min(86400, Number(tokenData.expires_in) || 3600));
       config.cached = {
         access_token: tokenData.access_token,
+        refresh_token: tokenData.refresh_token || config.cached?.refresh_token || null,
         expires_at: Date.now() + expiresIn * 1000
       };
       server.auth_config = { encrypted: await seal(config, env.ENCRYPTION_KEY) };
@@ -373,8 +362,8 @@ export async function syncServer(db, env, input) {
     throw new Error("Bearer token is required for a new Bearer-authenticated MCP server.");
   }
   if (server.auth_type === "oauth" &&
-      (!server.auth_config.client_id || !server.auth_config.client_secret || !server.auth_config.token_url)) {
-    throw new Error("OAuth requires client ID, client secret and token URL.");
+      (!server.auth_config.client_id || !server.auth_config.token_url || (server.auth_config.grant_type !== "authorization_code" && !server.auth_config.client_secret))) {
+    throw new Error("OAuth requires Client ID and Token URL; Client Secret is required for client-credentials mode.");
   }
 
   const headers = await authHeaders(server, env);
