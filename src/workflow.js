@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import {
-  addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession, releaseProcessSlot,
+  addMessage, getMessages, getSetting, getSummary, getSession, saveSummary, updateSession, releaseProcessSlot,
   beginToolRun, getToolRun, markToolExecuting, finishToolRun, cleanupOldLogs
 } from "./db.js";
 import { complete, summarize, estimateTokens } from "./llm.js";
@@ -19,7 +19,11 @@ function retryable(error) {
     status >= 500 || /network|fetch failed|temporarily unavailable|timeout|timed out/i.test(error?.message || "");
 }
 
-async function withRetry(fn, attempts = 15, onRetry = async () => {}) {
+// Fixed retry counts interact badly with configurable provider timeouts:
+// 15 attempts × a 90s timeout would pin a single step for ~22 minutes.
+// A short exponential backoff (5s → 10s → 20s) recovers from transient
+// 5xx/429/network failures without freezing the workflow.
+async function withRetry(fn, attempts = 4, onRetry = async () => {}) {
   let last;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -28,7 +32,7 @@ async function withRetry(fn, attempts = 15, onRetry = async () => {}) {
       last = error;
       if (!retryable(error) || i === attempts - 1) throw error;
       await onRetry({ attempt: i + 2, total: attempts, error });
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      await new Promise(resolve => setTimeout(resolve, Math.min(30000, 5000 * 2 ** i)));
     }
   }
   throw last;
@@ -232,12 +236,22 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       const toolsByName = new Map(tools.map(tool => [tool.api_name, tool]));
 
       for (let turn = 1; turn <= maxTurns; turn++) {
+        // Cooperative cancellation: /sessions/:id PUT (stop) flips the session
+        // to idle; honour it before burning another model call.
+        const currentStatus = await step.do("check-cancel-" + turn, { retries: { limit: 0 } },
+          () => getSession(db, sessionId).then(row => row?.status || "missing"));
+        if (currentStatus !== "running") {
+          await step.do("persist-stopped-note-" + turn, { retries: { limit: 0 } }, () => addMessage(
+            db, sessionId, "event", "Run stopped by the user before model turn " + turn + "."));
+          return { status: "stopped", turns: turn - 1, toolCalls: totalCalls };
+        }
+
         const context = await step.do("build-context-" + turn, { retries: { limit: 0 } },
           () => makeContext(db, sessionId, system || DEFAULT_SYSTEM, config));
 
         const answer = await step.do("model-turn-" + turn, { retries: { limit: 0 } },
-          () => withRetry(() => complete(config, context, tools, selectedEffort), 15, info =>
-            addMessage(db, sessionId, "event", "Retrying model request (" + info.attempt + "/15) after " + (info.error?.status ? "HTTP " + info.error.status : "a network/timeout error") + ": " + String(info.error?.message || "Temporary provider failure").slice(0, 240))));
+          () => withRetry(() => complete(config, context, tools, selectedEffort), 4, info =>
+            addMessage(db, sessionId, "event", "Retrying model request (" + info.attempt + "/4) after " + (info.error?.status ? "HTTP " + info.error.status : "a network/timeout error") + ": " + String(info.error?.message || "Temporary provider failure").slice(0, 240))));
 
         const calls = normalizeToolCalls(answer.tool_calls);
         if (!calls.length) {

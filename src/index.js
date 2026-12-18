@@ -9,8 +9,8 @@ import {
   syncServer, setToolState, setServerState, removeServer, validateMCPUrl
 } from "./mcp.js";
 import { complete } from "./llm.js";
-import { HTML } from "./ui.js";
 import { migrateLegacySecrets } from "./migrate.js";
+import { handleHyoaiRequest, HYOAI_ORIGIN } from "./hyoai.js";
 export { AgentWorkflow } from "./workflow.js";
 
 const COOKIE = "wramework_session";
@@ -154,7 +154,7 @@ function validateProviderInput(input) {
     max_context: finiteNumber(input.max_context, 32000, 2048, 1000000),
     output_reserve: finiteNumber(input.output_reserve, 4096, 512, 32000),
     temperature: finiteNumber(input.temperature, 0.2, 0, 2),
-    timeout_ms: 5000,
+    timeout_ms: finiteNumber(input.timeout_ms, 90000, 10000, 180000),
     max_output_tokens: finiteNumber(input.max_output_tokens, 4096, 512, 32000),
     summary_after_messages: finiteNumber(input.summary_after_messages, 24, 8, 200),
     keep_recent_messages: finiteNumber(input.keep_recent_messages, 12, 4, 50),
@@ -254,6 +254,29 @@ async function api(request, env, path) {
     if (!await getSession(env.DB, id)) return json({ error: "Session not found." }, 404);
     await deleteSession(env.DB, id);
     return json({ ok: true, deleted: id });
+  }
+
+  if (deleteSessionMatch && request.method === "PATCH") {
+    const body = await bodyJSON(request);
+    const id = decodeURIComponent(deleteSessionMatch[1]);
+    if (!await getSession(env.DB, id)) return json({ error: "Session not found." }, 404);
+    const title = String(body.title || "").trim().slice(0, 100);
+    if (!title) return json({ error: "Title must not be empty." }, 400);
+    await updateSession(env.DB, id, { title });
+    return json({ ok: true, title });
+  }
+
+  if (deleteSessionMatch && request.method === "PUT") {
+    // Stop a running agent: mark the session idle so the durable workflow's
+    // next step observes a cancelled state and no new tool calls dispatch.
+    const id = decodeURIComponent(deleteSessionMatch[1]);
+    const session = await getSession(env.DB, id);
+    if (!session) return json({ error: "Session not found." }, 404);
+    if (session.status !== "running") return json({ error: "This conversation is not running." }, 409);
+    await updateSession(env.DB, id, { status: "idle" });
+    await releaseProcessSlot(env.DB, id).catch(() => null);
+    await addMessage(env.DB, id, "event", "Run stopped by the user. The agent will halt at the next step boundary.");
+    return json({ ok: true, status: "idle" });
   }
 
   if (path.startsWith("/sessions/") && request.method === "GET") {
@@ -557,8 +580,13 @@ export default {
       if (url.pathname === "/api/oauth/mcp/callback" && request.method === "GET") return await oauthCallback(request, env);
 
       if (url.pathname.startsWith("/api/")) {
-        if (url.pathname === "/api/health") return json({ ok: true, service: "WrameWork-Agent" });
+        if (url.pathname === "/api/health") return json({ ok: true, service: "WrameWork-Agent", version: "2.2.0" });
         return await api(request, env, url.pathname.slice(4));
+      }
+
+      // OpenAI-compatible bridge consumed by the hosted HYOAI chat UI.
+      if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
+        return await handleHyoaiRequest(request, env, url.pathname, HYOAI_ORIGIN);
       }
 
       if (env.ASSETS) {
@@ -574,23 +602,9 @@ export default {
         return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
       }
 
-      if (url.pathname === "/" && request.method === "GET") {
-        return new Response(HTML, {
-          headers: {
-            "Content-Type": "text/html; charset=utf-8",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "same-origin",
-            "X-Frame-Options": "DENY",
-            "Permissions-Policy": "camera=(),microphone=(),geolocation=()",
-            "Content-Security-Policy":
-              "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
-              "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-          }
-        });
-      }
-
-      if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 });
+      // The SPA is served from the ASSETS binding (frontend/dist built by Vite).
+      // No inline HTML fallback is served: the deployment requires `npm run build`
+      // so the UI, its hashes and the CSP stay consistent.
       return new Response("Not found", { status: 404 });
     } catch (error) {
       const status = Number(error?.status) >= 400 && Number(error?.status) <= 599

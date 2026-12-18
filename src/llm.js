@@ -59,7 +59,10 @@ export function fitContext(messages, maxContext, reserve = 4096, toolOverhead = 
     Math.floor(maximum / 2),
     Math.max(512, Number(reserve) || 4096)
   );
-  const budget = Math.max(512, maximum - outputReserve - Math.max(0, Number(toolOverhead) || 0));
+  // The usable input budget must never collapse below a floor, otherwise a
+  // small context window + large tool catalog leaves the model nothing to
+  // read and the request degenerates.
+  const budget = Math.max(1024, maximum - outputReserve - Math.max(0, Number(toolOverhead) || 0));
   const source = Array.isArray(messages) ? messages : [];
   const system = source[0]?.role === "system" ? { ...source[0] } : null;
   const tail = source.slice(system ? 1 : 0).map(message => ({ ...message }));
@@ -279,8 +282,19 @@ async function readProviderResponse(response) {
   return data;
 }
 
+// Every provider has its own latency profile; reasoning models routinely take
+// 30-120s per call. The timeout must follow the configured per-provider value,
+// never a hardcoded constant, or every attempt fails identically.
+export function resolveTimeoutMs(config) {
+  const configured = Number(config?.timeout_ms);
+  if (Number.isFinite(configured)) {
+    return Math.min(180000, Math.max(10000, Math.round(configured)));
+  }
+  return 90000;
+}
+
 function providerSignal(config) {
-  return AbortSignal.timeout(5000);
+  return AbortSignal.timeout(resolveTimeoutMs(config));
 }
 
 export async function complete(config, messages, tools = [], effort = "medium") {
@@ -456,7 +470,9 @@ export async function summarize(config, messages, existingSummary = "") {
   ];
   const result = await complete({
     ...config,
-    max_context: Math.max(12000, Number(config.max_context) || 32000),
+    // A summary request is small but still needs the same I/O budget as any
+    // other provider call; keep the caller's timeout unless it is unusable.
+    max_context: Math.max(2048, Number(config.max_context) || 32000),
     output_reserve: 2000,
     max_output_tokens: 3000
   }, prompt, [], "low");

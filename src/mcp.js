@@ -213,7 +213,7 @@ async function initialize(db, server, headers) {
     {
       protocolVersion: PROTOCOL,
       capabilities: {},
-      clientInfo: { name: "WrameWork-Agent", version: "2.1.0" }
+      clientInfo: { name: "WrameWork-Agent", version: "2.2.0" }
     },
     crypto.randomUUID()
   );

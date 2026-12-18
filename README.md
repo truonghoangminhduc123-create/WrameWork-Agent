@@ -1,21 +1,24 @@
 # WrameWork-Agent
 
-A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflare Workflows (current application version: 2.1.0). It deploys directly from this GitHub repository. There is no generated bundle, no `dist/worker.js`, and no runtime package dependency beyond Cloudflare's Web Platform APIs and `cloudflare:workers`.
+A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflare Workflows (current application version: 2.2.0). It deploys directly from this GitHub repository. The chat UI is a React single-page app served by the Workers Assets binding; build it once with `npm run build` before deploying.
 
 ## Features
 
-- HYOAI browser-based chat frontend through an authenticated OpenAI-compatible API bridge; the Worker remains the agent backend.
+- React chat frontend (chat transcript, tool-call timeline, model picker, effort selector, file attachments, rename/delete conversations, stop-run) served from the ASSETS binding.
+- HYOAI browser-based chat frontend through an authenticated OpenAI-compatible API bridge at `/v1`; the Worker remains the agent backend.
 - OpenAI-compatible Chat Completions, Anthropic Messages, and Google Gemini `generateContent` adapters.
 - Encrypted provider API key and MCP credentials at rest (AES-256-GCM).
 - Signed HttpOnly / Secure / SameSite=Strict seven-day admin session cookie, same-origin mutation checks, and D1-backed login throttling.
 - Durable Agent Workflow with Low / Medium / High / Max effort limits (3 / 10 / 20 / 35 LLM turns).
 - Correct provider-specific tool-call continuation for OpenAI, Anthropic, and Gemini.
-- Context fitting with a configurable token budget, output reserve, recent-message retention, and rolling conversation summaries.
-- MCP remote servers over HTTPS Streamable HTTP only: initialize, initialized notification, session ID persistence, tools/list pagination, tools/call, OAuth client-credentials cache, tool enable/disable, server enable/disable, and 50 KB tool output cap.
+- Context fitting with a configurable token budget, output reserve, recent-message retention, and rolling conversation summaries. The input budget never drops below a 1,024-token floor.
+- Configurable per-provider request timeout (10–180 s, default 90 s). Transient provider failures (408/425/429/5xx, network, timeout) are retried up to 4 times with exponential backoff; other errors fail fast.
+- Cooperative run cancellation: the UI can stop a running agent; the workflow checks session status between turns and halts without orphaning the run lock.
+- MCP remote servers over HTTPS Streamable HTTP only: initialize, initialized notification, session ID persistence, tools/list pagination, tools/call, OAuth client-credentials and authorization-code + PKCE, tool enable/disable, server enable/disable, and 50 KB tool output cap.
 - MCP tool names are namespaced by server to avoid collisions. Tool arguments receive local JSON Schema checks before dispatch.
 - Each model turn receives at most 64 enabled MCP tools, and tool definitions are budgeted to roughly 25% of the configured context window so conversation history and output space remain available.
 - Durable tool-run ledger avoids blindly repeating an action after an interrupted run. An ambiguous in-flight call is reported rather than automatically replayed.
-- Per-session run lock, bounded request sizes, bounded MCP responses, provider timeout, selective LLM retries, and D1 log cleanup once estimated page usage reaches 85%.
+- Per-session run lock, bounded request sizes, bounded MCP responses, selective LLM retries, and D1 log cleanup once estimated page usage reaches 85%.
 - D1 schema is initialized automatically by the Worker.
 
 ## Repository structure
@@ -24,19 +27,24 @@ A serverless, multi-step AI agent built for Cloudflare Workers, D1 and Cloudflar
 src/
   index.js       Worker HTTP routes, auth, settings and API
   workflow.js    Durable multi-turn Agent execution
-  llm.js         Provider adapters and context manager
+  llm.js         Provider adapters, timeout resolution and context manager
   mcp.js         MCP Streamable HTTP client and tool manager
   db.js          D1 schema and persistence
   security.js    AES-GCM encryption and signed sessions
-  hyoai.js       HYOAI OpenAI-compatible API bridge
-wrangler.toml    Cloudflare Worker, D1 and Workflow bindings
+  hyoai.js       HYOAI OpenAI-compatible API bridge (mounted at /v1)
+  migrate.js     One-time legacy secret migration
+frontend/
+  index.html     SPA entry point (Vite)
+  src/main.jsx   Chat UI, settings pages and modals (React)
+  src/style.css  Design system (dark canvas, terracotta accent, orbit motion)
+wrangler.toml    Cloudflare Worker, D1, Workflow and Assets bindings
 ```
 
 ## Cloudflare deployment from GitHub
 
 1. In Cloudflare Dashboard, create a Worker and connect this repository through Workers Builds / Git integration.
 2. Use branch `main`.
-3. Build command: leave empty (there is no compile/bundle step).
+3. Build command: `npm run build` (installs dependencies and builds `frontend/dist` with Vite).
 4. Deploy command: `npx wrangler deploy`.
 5. Root directory: `/`.
 6. Confirm the D1 database binding in `wrangler.toml` points to your D1 database. This repository currently contains the database ID supplied for this project.
@@ -51,7 +59,7 @@ Do not commit API keys, passwords, OAuth secrets, `.dev.vars`, or encryption key
 
 ## HYOAI frontend
 
-The Worker root URL redirects to the hosted HYOAI browser UI at `https://tools.zenetys.com/tool/hyoai/`. HYOAI stores its conversations in the browser; WrameWork-Agent stores agent execution sessions, tool results and provider settings in the existing D1 database.
+The Worker exposes an OpenAI-compatible bridge at `/v1` (model listing at `GET /v1/models`, completions at `POST /v1/chat/completions`) for the hosted HYOAI browser UI at `https://tools.zenetys.com/tool/hyoai/`. HYOAI stores its conversations in the browser; WrameWork-Agent stores agent execution sessions, tool results and provider settings in the existing D1 database.
 
 In HYOAI, add an OpenAI-compatible model with:
 - Name: `WrameWork-Agent`

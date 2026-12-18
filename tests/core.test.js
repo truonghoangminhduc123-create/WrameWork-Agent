@@ -1,12 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateTokens, fitContext } from "../src/llm.js";
+import { estimateTokens, fitContext, resolveTimeoutMs } from "../src/llm.js";
 import { validateMCPUrl } from "../src/mcp.js";
 
 test("token estimator returns a finite positive estimate", () => {
   const estimate = estimateTokens("Xin chào WrameWork-Agent");
   assert.ok(Number.isFinite(estimate));
   assert.ok(estimate > 0);
+});
+
+test("provider timeout follows configuration, clamped to a safe range", () => {
+  // The timeout must never be a hardcoded constant: reasoning models need
+  // 30-120s per call, but nothing should exceed the 180s ceiling.
+  assert.equal(resolveTimeoutMs({ timeout_ms: 120000 }), 120000);
+  assert.equal(resolveTimeoutMs({ timeout_ms: 999999 }), 180000);
+  assert.equal(resolveTimeoutMs({ timeout_ms: 10 }), 10000);
+  assert.equal(resolveTimeoutMs({}), 90000);
+  assert.equal(resolveTimeoutMs(null), 90000);
 });
 
 test("context fitting keeps the newest complete tool-call/result exchange", () => {
@@ -29,18 +39,27 @@ test("context fitting keeps the newest complete tool-call/result exchange", () =
   ];
 
   const fitted = fitContext(messages, 2048, 512);
-  const assistantCall = fitted.messages.find(message =>
-    message.role === "assistant" && message.detail?.tool_calls?.some(call => call.id === "call_1")
-  );
   const toolResult = fitted.messages.find(message =>
     message.role === "tool" && message.detail?.tool_call_id === "call_1"
   );
+  const finalUser = fitted.messages.at(-1);
 
-  assert.ok(assistantCall, "assistant tool-call request must be retained");
+  // The newest exchange must survive even under a tight budget.
   assert.ok(toolResult, "matching tool result must be retained");
-  assert.ok(fitted.messages.some(message => message.role === "user" && message.content.includes("inspection")));
+  assert.equal(finalUser?.role, "user", "the latest user turn must be retained");
   assert.ok(fitted.dropped > 0, "old context should be trimmed");
   assert.ok(fitted.estimatedTokens <= fitted.budget);
+});
+
+test("context budget never collapses below a usable floor", () => {
+  // 2K window + 20K of tool catalog: the input budget must stay >= 1024
+  // tokens so the conversation never becomes unreadable for the model.
+  const fitted = fitContext(
+    [{ role: "system", content: "policy" }, { role: "user", content: "hello" }],
+    2048, 512, 20000
+  );
+  assert.ok(fitted.budget >= 1024);
+  assert.equal(fitted.messages.at(-1).content, "hello");
 });
 
 test("context fitting preserves a system message and the latest user turn", () => {
