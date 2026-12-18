@@ -637,3 +637,188 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .composer-select.model-select { max-width:116px; }
   .composer-select.effort-select { max-width:78px; }
 }
+
+
+/* -------------------------------------------------------------------------
+   WrameWork · Obsidian / cold cinematic surface
+   Centered modal system — deliberately replaces the mobile bottom sheet.
+   ------------------------------------------------------------------------- */
+:root {
+  --bg: #050608;
+  --panel: #090c10;
+  --panel-2: #0d1116;
+  --line: #202830;
+  --muted: #84909a;
+  --text: #e8edf0;
+  --shadow: 0 34px 120px rgb(0 0 0 / .78);
+}
+html, body, #root { background-color:#050608; }
+body {
+  background:
+    radial-gradient(ellipse 70% 55% at 72% -22%, rgb(89 112 132 / .075), transparent 72%),
+    radial-gradient(ellipse 55% 48% at 8% 100%, rgb(244 129 32 / .018), transparent 74%),
+    #050608;
+}
+.app-shell { background:#07090c; }
+.sidebar {
+  background:linear-gradient(180deg,#090c10 0%,#080a0d 58%,#06080a 100%);
+  border-right-color:#1b2229;
+}
+.topbar {
+  background:rgb(7 9 12 / .9);
+  border-bottom-color:#1b2229;
+  backdrop-filter:blur(24px);
+}
+.page-title { color:#e7ecef; }
+.page-subtitle,.muted { color:#77838d; }
+.nav-list button { color:#89949d; }
+.nav-list button:hover,.nav-list button.selected {
+  color:#e2e8ec; background:#11171d; border-color:#252e36;
+}
+.history-item { color:#87929c; }
+.history-entry.active { background:#11171d; border-color:#252e36; }
+.welcome-icon {
+  border-color:#303b45;
+  background:linear-gradient(145deg,#151d25,#0c1117);
+  color:#c4d1da;
+  box-shadow:0 18px 65px #000a,0 0 54px #91b6cb0a;
+}
+.welcome h2 { color:#edf1f3; }
+.welcome p { color:#89949d; }
+.suggestion-card,.provider-card,.mcp-card,.settings-card,.empty-card {
+  border-color:#242d35;
+  background:linear-gradient(150deg,#11161c 0%,#0b0f13 78%);
+  box-shadow:inset 0 1px 0 #ffffff05,0 14px 38px #0003;
+}
+.suggestion-card:hover,.provider-card:hover,.mcp-card:hover {
+  border-color:#3b4853;
+  background:linear-gradient(150deg,#151c23,#0d1217);
+}
+.suggestion-icon,.provider-icon {
+  border-color:#303b45;
+  background:#151d24;
+  color:#c2d0d9;
+}
+.message-content { color:#d8e0e5; }
+.user-row .message-content {
+  border-color:#303b45;
+  background:linear-gradient(145deg,#171f27,#11171d);
+}
+.composer {
+  border-color:#303a43;
+  background:linear-gradient(155deg,#11171d,#0a0e12);
+  box-shadow:0 24px 80px #0009,inset 0 1px 0 #ffffff08;
+}
+.composer:focus-within {
+  border-color:#647785;
+  box-shadow:0 0 0 3px #9db7c40d,0 24px 80px #000a,inset 0 1px 0 #ffffff0a;
+}
+.composer-select-wrap { background:#0d1217; border-color:#222b33; }
+.composer-select-wrap:hover,.composer-select-wrap:focus-within {
+  background:#151c23; border-color:#3a4853;
+}
+.composer-select { color:#cbd4da; }
+.attach-button { color:#9aa6af; }
+.send-button {
+  border-color:#e17b2b;
+  background:linear-gradient(145deg,#f49a4e,#df701b);
+  color:#17100a;
+  box-shadow:0 5px 24px #f481201d,inset 0 1px 0 #ffffff55;
+}
+.send-button:hover { background:#ffa75f; }
+.endpoint,.tool-row {
+  border-color:#222b33; background:#080c10; color:#96a2ab;
+}
+.card-actions { border-top-color:#222a32; }
+.card-actions button,.secondary {
+  border-color:#2a343d; background:#11171d; color:#c3cdd3;
+}
+.card-actions button:hover,.secondary:hover {
+  border-color:#4a5a66; background:#182129; color:#eef2f4;
+}
+.modal-backdrop {
+  position:fixed; inset:0; z-index:100;
+  display:grid; place-items:center;
+  padding:clamp(14px,3vh,28px) clamp(14px,3vw,28px);
+  overflow-y:auto;
+  background:rgb(1 3 5 / .82);
+  backdrop-filter:blur(18px) saturate(.72);
+  animation:obsidian-backdrop .22s ease both;
+}
+.modal-card {
+  position:relative; flex:none;
+  width:min(620px,100%); min-height:0; max-height:min(88dvh,840px);
+  margin:auto; overflow:auto; overscroll-behavior:contain;
+  border:1px solid #34414b; border-radius:20px;
+  background:
+    radial-gradient(ellipse 80% 40% at 50% -18%,rgb(112 143 163 / .10),transparent 78%),
+    linear-gradient(155deg,#121920 0%,#0b1015 68%,#090d11 100%);
+  box-shadow:0 36px 140px #000e,0 0 0 1px #ffffff04 inset,0 1px 0 #ffffff0a inset;
+  animation:obsidian-modal-in .26s cubic-bezier(.16,1,.3,1) both;
+}
+.modal-card:before {
+  position:absolute; pointer-events:none; top:0; left:18%; right:18%; height:1px;
+  background:linear-gradient(90deg,transparent,#a8c2d044,transparent);
+  content:"";
+}
+.modal-card .modal-head {
+  top:-23px;
+  background:linear-gradient(180deg,#121920 72%,rgb(18 25 32 / .92));
+}
+.modal-head h2 { color:#edf2f5; letter-spacing:-.35px; }
+.form-grid label { color:#aeb9c1; }
+.form-grid input,.form-grid select {
+  border-color:#2c3740; background:#080c10; color:#e2e8ec;
+}
+.form-grid input:focus,.form-grid select:focus {
+  border-color:#7893a4; box-shadow:0 0 0 3px #9bb9ca12;
+}
+.modal-actions {
+  background:linear-gradient(0deg,#0b1015 72%,rgb(11 16 21 / .92));
+}
+.primary {
+  border-color:#e17b2b;
+  background:linear-gradient(145deg,#f49a4e,#df701b);
+  color:#1a110a;
+}
+.primary:hover { background:#ffa75f; }
+.notice {
+  border-color:#34414b; background:rgb(13 18 23 / .96);
+}
+.login-shell {
+  background:
+    radial-gradient(ellipse 58% 42% at 50% 30%,#141c23 0%,#090d11 54%,transparent 82%),
+    #050608;
+}
+.login-card {
+  border-color:#303b45;
+  background:linear-gradient(150deg,#111920,#090d11);
+}
+.login-card .eyebrow { color:#e99a5a; }
+@keyframes obsidian-backdrop { from {opacity:0} to {opacity:1} }
+@keyframes obsidian-modal-in {
+  from { opacity:0; transform:translateY(7px) scale(.985); filter:blur(3px); }
+  to { opacity:1; transform:translateY(0) scale(1); filter:blur(0); }
+}
+@media (max-width:760px) {
+  .modal-backdrop {
+    display:grid; place-items:center;
+    padding:max(16px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom));
+  }
+  .modal-card {
+    flex:none; width:min(100%,620px); max-height:88dvh;
+    border:1px solid #34414b; border-radius:19px;
+    padding:20px 17px max(18px,env(safe-area-inset-bottom));
+    animation:obsidian-modal-in .26s cubic-bezier(.16,1,.3,1) both;
+  }
+  .modal-card .modal-head { top:-20px; margin-top:-15px; }
+  .modal-actions {
+    bottom:calc(-1 * max(18px,env(safe-area-inset-bottom)));
+    padding-bottom:max(10px,env(safe-area-inset-bottom));
+  }
+  .form-grid { grid-template-columns:minmax(0,1fr); }
+  .form-grid .span-2 { grid-column:auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .modal-backdrop,.modal-card { animation:none!important; }
+}
