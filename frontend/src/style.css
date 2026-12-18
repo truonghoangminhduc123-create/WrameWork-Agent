@@ -993,3 +993,28 @@ body {
   .ai-orbit .orbit-dot,.activity-word b,.agent-activity,.main-panel:before { animation:none!important; }
   .ai-orbit .orbit-dot { opacity:.86;transform:none; }
 }
+
+/* Follow the conversation flow: status sits below the latest assistant turn. */
+.agent-activity {
+  position:relative;
+  float:none;
+  clear:both;
+  display:flex;
+  width:max-content;
+  max-width:calc(100% - 52px);
+  margin:14px 0 18px 42px;
+  padding:5px 9px 5px 7px;
+  gap:8px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  box-shadow:none;
+  backdrop-filter:none;
+  animation:activity-enter .24s ease-out both;
+}
+.agent-activity .activity-caption { display:none; }
+.agent-activity .ai-orbit { flex:0 0 21px; }
+.activity-word { min-width:58px;color:#91cba2;font-size:11px; }
+@media(max-width:760px) {
+  .agent-activity { margin-left:36px; }
+}

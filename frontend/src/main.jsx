@@ -97,12 +97,13 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
           <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><AIOrbit size="large"/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div className="suggestion-card"><span className="suggestion-icon">✳</span><span><b>Plan a project</b><small>Turn an idea into clear next steps</small></span><span className="suggestion-arrow">↗</span></div><div className="suggestion-card"><span className="suggestion-icon">⌘</span><span><b>Explore an idea</b><small>Research, reason and connect the dots</small></span><span className="suggestion-arrow">↗</span></div></div></div></AuiIf>
+          <ThreadPrimitive.Messages>{({ message }) => message.role === "user" ? <UserMessage/> : <AssistantMessage/>}</ThreadPrimitive.Messages>
           <AuiIf condition={(state) => state.thread.isRunning}>
             <div className="agent-activity" role="status" aria-live="polite">
-              <AIOrbit size="activity"/><span className="activity-word"><b>Thinking</b><b>Working</b></span><span className="activity-caption">Agent is processing your request</span>
+              <AIOrbit size="activity"/>
+              <span className="activity-word"><b>Thinking</b><b>Working</b></span>
             </div>
           </AuiIf>
-          <ThreadPrimitive.Messages>{({ message }) => message.role === "user" ? <UserMessage/> : <AssistantMessage/>}</ThreadPrimitive.Messages>
         </ThreadPrimitive.Viewport>
         <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
           <ComposerPrimitive.Input placeholder="Message WrameWork-Agent…" className="composer-input" rows={1}/>
