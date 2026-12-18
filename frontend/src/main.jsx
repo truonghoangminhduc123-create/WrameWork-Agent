@@ -133,7 +133,7 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
 
 function AIOrbit({ size = "normal" }) {
   return <span className={"ai-orbit ai-orbit-" + size} aria-hidden="true">
-    <i className="orbit-dot dot-1"/><i className="orbit-dot dot-2"/><i className="orbit-dot dot-3"/><i className="orbit-dot dot-4"/><i className="orbit-dot dot-5"/>
+    {Array.from({ length: 9 }, (_, index) => <i key={index} className={"orbit-dot dot-" + (index + 1)} />)}
   </span>;
 }
 function UserMessage() { return <MessagePrimitive.Root className="message-row user-row"><div className="message-content"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>; }
