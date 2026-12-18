@@ -263,8 +263,11 @@ async function readProviderResponse(response) {
   try { data = JSON.parse(raw); } catch { /* Provider may return a plain-text error. */ }
 
   if (!response.ok) {
-    const detail = data?.error?.message || data?.message || raw.slice(0, 700) || "No error details";
-    const error = new Error("Provider HTTP " + response.status + ": " + detail);
+    const sameZoneWorkerFetch = /error\s*code\s*:\s*1042|error\s*1042/i.test(raw);
+    const detail = sameZoneWorkerFetch
+      ? "Cloudflare Error 1042: this Worker cannot call another Worker in the same zone without the global_fetch_strictly_public compatibility flag. Add the flag to wrangler.toml and redeploy; your provider API key is not the cause."
+      : data?.error?.message || data?.message || raw.slice(0, 700) || "No error details";
+    const error = new Error((sameZoneWorkerFetch ? "" : "Provider HTTP " + response.status + ": ") + detail);
     error.status = response.status;
     error.retryable = response.status === 408 || response.status === 425 ||
       response.status === 429 || response.status >= 500;
