@@ -452,10 +452,12 @@ async function api(request, env, path) {
 
   const providerTest = path.match(/^\/providers\/([^/]+)\/test$/);
   if (providerTest && request.method === "POST") {
+    const body = await bodyJSON(request);
     const store = await providerStore(env.DB);
     const provider = store.providers.find(item => item.id === decodeURIComponent(providerTest[1]));
     if (!provider?.api_key_box) return json({ error: "Provider not found or API key missing." }, 404);
-    const config = { ...provider, api_key: await unseal(provider.api_key_box, env.ENCRYPTION_KEY) };
+    const config = { ...provider, model: String(body.model_id || provider.model || ""), api_key: await unseal(provider.api_key_box, env.ENCRYPTION_KEY) };
+    if (!config.model) return json({ error: "Choose a model from the provider model catalogue before testing." }, 400);
     const result = await complete(config, [{ role: "system", content: "You are a connectivity test." }, { role: "user", content: "Reply with exactly: WrameWork connection OK" }], [], "low");
     return json({ ok: true, reply: result.content, usage: result.usage });
   }

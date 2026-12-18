@@ -911,6 +911,7 @@ body {
 .brand-mark .ai-orbit {color:#12351f;filter:none}
 .brand-mark .ai-orbit .orbit-dot {box-shadow:none}
 .welcome-icon .ai-orbit,.message-avatar .ai-orbit {color:#83e3a0}
+.thread-viewport .agent-activity { position:relative; inset:auto; float:none; clear:both; }
 .agent-activity {
   display:flex; align-items:center; gap:11px; width:min(100%,820px);
   min-height:36px; margin:10px auto 18px; padding:5px 0;
