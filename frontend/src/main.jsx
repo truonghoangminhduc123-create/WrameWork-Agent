@@ -32,7 +32,7 @@ function Login({ onLogin }) {
     finally { setBusy(false); }
   }
   return <main className="login-shell"><form className="login-card" onSubmit={submit}>
-    <div className="brand-mark"><Sparkles size={20}/></div><p className="eyebrow">PRIVATE AI WORKSPACE</p>
+    <div className="brand-mark"><AIOrbit/></div><p className="eyebrow">PRIVATE AI WORKSPACE</p>
     <h1>WrameWork-Agent</h1><p className="muted">Sign in to your private workspace.</p>
     <label>Workspace password</label><input autoFocus type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter password" required/>
     {error && <p className="error">{error}</p>}<button className="primary full" disabled={busy}>{busy?"Signing in…":"Continue"}</button>
@@ -96,7 +96,12 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
     <div className="chat-stage">
       <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="thread-viewport">
-          <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><Sparkles size={25}/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div className="suggestion-card"><span className="suggestion-icon">✳</span><span><b>Plan a project</b><small>Turn an idea into clear next steps</small></span><span className="suggestion-arrow">↗</span></div><div className="suggestion-card"><span className="suggestion-icon">⌘</span><span><b>Explore an idea</b><small>Research, reason and connect the dots</small></span><span className="suggestion-arrow">↗</span></div></div></div></AuiIf>
+          <AuiIf condition={(state) => state.thread.isEmpty}><div className="welcome"><div className="welcome-icon"><AIOrbit size="large"/></div><h2>What can I help you build?</h2><p>Ask a question, explore an idea, or give your agent a task.</p><div className="suggestions"><div className="suggestion-card"><span className="suggestion-icon">✳</span><span><b>Plan a project</b><small>Turn an idea into clear next steps</small></span><span className="suggestion-arrow">↗</span></div><div className="suggestion-card"><span className="suggestion-icon">⌘</span><span><b>Explore an idea</b><small>Research, reason and connect the dots</small></span><span className="suggestion-arrow">↗</span></div></div></div></AuiIf>
+          <AuiIf condition={(state) => state.thread.isRunning}>
+            <div className="agent-activity" role="status" aria-live="polite">
+              <AIOrbit size="activity"/><span className="activity-word"><b>Thinking</b><b>Working</b></span><span className="activity-caption">Agent is processing your request</span>
+            </div>
+          </AuiIf>
           <ThreadPrimitive.Messages>{({ message }) => message.role === "user" ? <UserMessage/> : <AssistantMessage/>}</ThreadPrimitive.Messages>
         </ThreadPrimitive.Viewport>
         <div className="composer-wrap"><ComposerPrimitive.Root className="composer">
@@ -126,8 +131,13 @@ function ChatView({ sessionId, loadedMessages, resetKey, providerId, providers, 
   </AssistantRuntimeProvider>;
 }
 
+function AIOrbit({ size = "normal" }) {
+  return <span className={"ai-orbit ai-orbit-" + size} aria-hidden="true">
+    <i className="orbit-dot dot-1"/><i className="orbit-dot dot-2"/><i className="orbit-dot dot-3"/><i className="orbit-dot dot-4"/><i className="orbit-dot dot-5"/>
+  </span>;
+}
 function UserMessage() { return <MessagePrimitive.Root className="message-row user-row"><div className="message-content"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>; }
-function AssistantMessage() { return <MessagePrimitive.Root className="message-row assistant-row"><div className="message-avatar"><Sparkles size={15}/></div><div className="message-content"><MessagePrimitive.Parts/><MessagePrimitive.Error><div className="error"><ErrorPrimitive.Message/></div></MessagePrimitive.Error></div></MessagePrimitive.Root>; }
+function AssistantMessage() { return <MessagePrimitive.Root className="message-row assistant-row"><div className="message-avatar"><AIOrbit size="tiny"/></div><div className="message-content"><MessagePrimitive.Parts/><MessagePrimitive.Error><div className="error"><ErrorPrimitive.Message/></div></MessagePrimitive.Error></div></MessagePrimitive.Root>; }
 
 function App() {
   const [authed,setAuthed]=useState(false), [checking,setChecking]=useState(true);
@@ -173,7 +183,7 @@ function App() {
   const current=sessions.find(s=>s.id===active);
   return <div className="app-shell">
     <aside className={"sidebar "+(collapsed?"collapsed ":"")+(mobileOpen?"mobile-open":"")}>
-      <div className="sidebar-brand"><div className="brand-mark small"><Sparkles size={17}/></div>{!collapsed&&<div><b>WrameWork</b><small>PERSONAL AI WORKSPACE</small></div>}</div>
+      <div className="sidebar-brand"><div className="brand-mark small"><AIOrbit size="small"/></div>{!collapsed&&<div><b>WrameWork</b><small>PERSONAL AI WORKSPACE</small></div>}</div>
       <button className="new-chat" onClick={newChat}><Plus size={17}/>{!collapsed&&"New chat"}</button>
       {!collapsed&&<div className="side-label">WORKSPACE</div>}
       <nav className="nav-list">
