@@ -876,21 +876,31 @@ body {
 }
 
 
-/* WrameWork identity — a nine-pixel matrix with a quiet clockwise pulse. */
+/* Nine-dot mark: every size uses the same proportional 3×3 geometry. */
 .ai-orbit {
   --dot:4px;
+  --step:10px;
   position:relative;
-  display:inline-block;
-  width:24px;
-  height:24px;
+  display:block;
+  width:calc(var(--step) * 2 + var(--dot));
+  height:calc(var(--step) * 2 + var(--dot));
   flex:0 0 auto;
+  margin:0;
+  padding:0;
   color:#78d99a;
   filter:drop-shadow(0 0 5px rgb(105 213 145 / .16));
+  line-height:0;
+  vertical-align:middle;
+  overflow:visible;
 }
 .ai-orbit .orbit-dot {
   position:absolute;
+  display:block;
   width:var(--dot);
   height:var(--dot);
+  margin:0;
+  padding:0;
+  border:0;
   border-radius:50%;
   background:currentColor;
   opacity:.46;
@@ -899,122 +909,36 @@ body {
   will-change:transform,opacity;
 }
 .ai-orbit .dot-1 { left:0;top:0;animation-delay:0s; }
-.ai-orbit .dot-2 { left:10px;top:0;animation-delay:-1.33s; }
-.ai-orbit .dot-3 { left:20px;top:0;animation-delay:-1.14s; }
-.ai-orbit .dot-4 { left:20px;top:10px;animation-delay:-.95s; }
-.ai-orbit .dot-5 { left:20px;top:20px;animation-delay:-.76s; }
-.ai-orbit .dot-6 { left:10px;top:20px;animation-delay:-.57s; }
-.ai-orbit .dot-7 { left:0;top:20px;animation-delay:-.38s; }
-.ai-orbit .dot-8 { left:0;top:10px;animation-delay:-.19s; }
-.ai-orbit .dot-9 { left:10px;top:10px;animation-delay:-.76s; }
+.ai-orbit .dot-2 { left:var(--step);top:0;animation-delay:-1.33s; }
+.ai-orbit .dot-3 { left:calc(var(--step) * 2);top:0;animation-delay:-1.14s; }
+.ai-orbit .dot-4 { left:calc(var(--step) * 2);top:var(--step);animation-delay:-.95s; }
+.ai-orbit .dot-5 { left:calc(var(--step) * 2);top:calc(var(--step) * 2);animation-delay:-.76s; }
+.ai-orbit .dot-6 { left:var(--step);top:calc(var(--step) * 2);animation-delay:-.57s; }
+.ai-orbit .dot-7 { left:0;top:calc(var(--step) * 2);animation-delay:-.38s; }
+.ai-orbit .dot-8 { left:0;top:var(--step);animation-delay:-.19s; }
+.ai-orbit .dot-9 { left:var(--step);top:var(--step);animation-delay:-.76s; }
 @keyframes matrix-flow {
   0%,100% { opacity:.38;transform:scale(.72); }
   38% { opacity:1;transform:scale(1.18); }
   68% { opacity:.72;transform:scale(.9); }
 }
-.ai-orbit-small { --dot:3.5px;width:21px;height:21px;transform:scale(.82);transform-origin:left center; }
-.ai-orbit-large { --dot:5px;width:31px;height:31px;transform:scale(1.12); }
-.ai-orbit-tiny { --dot:2.5px;width:13px;height:13px;transform:scale(.62);transform-origin:center; }
-.ai-orbit-activity { --dot:3.5px;width:21px;height:21px;transform:scale(.86); }
+.ai-orbit-small { --dot:3.5px;--step:8px; }
+.ai-orbit-large { --dot:5px;--step:12px; }
+.ai-orbit-tiny { --dot:2.5px;--step:4px; }
+.ai-orbit-activity { --dot:3.5px;--step:8px; }
 .brand-mark .ai-orbit { color:#12351f;filter:none; }
 .brand-mark .ai-orbit .orbit-dot { box-shadow:none; }
 .welcome-icon .ai-orbit,.message-avatar .ai-orbit { color:#83e3a0; }
 
-/* A restrained CLI-like pixel field: large, soft 20px tiles, never neon gridlines. */
-.main-panel { isolation:isolate; }
-.main-panel:before {
-  position:absolute;
-  z-index:0;
-  inset:-44px;
-  pointer-events:none;
-  content:"";
-  background-image:
-    conic-gradient(from 90deg at 50% 50%,rgb(123 185 145 / .055) 0 25%,transparent 0 50%,rgb(123 185 145 / .055) 0 75%,transparent 0);
-  background-size:40px 40px;
-  background-position:0 0;
-  opacity:.52;
-  mask-image:radial-gradient(ellipse 76% 66% at 54% 42%,#000 0%,transparent 100%);
-  animation:pixel-drift 34s linear infinite;
-}
-.main-panel > * { position:relative;z-index:1; }
-@keyframes pixel-drift {
-  from { background-position:0 0; }
-  to { background-position:40px 40px; }
-}
-
-/* Compact terminal-status treatment for the agent's live state. */
-.agent-activity {
+.fixed-runtime {
   display:flex;
-  align-items:center;
-  gap:10px;
-  width:max-content;
-  max-width:100%;
-  margin:0 0 19px 2px;
-  padding:8px 12px 8px 10px;
-  border:1px solid rgb(112 174 132 / .16);
+  flex-direction:column;
+  gap:4px;
+  padding:10px 12px;
+  border:1px solid #2c3943;
   border-radius:9px;
-  background:rgb(10 17 13 / .72);
-  box-shadow:inset 0 1px rgb(255 255 255 / .025),0 8px 28px rgb(0 0 0 / .12);
-  backdrop-filter:blur(10px);
-  animation:activity-enter .32s cubic-bezier(.16,1,.3,1) both;
+  background:#10171d;
 }
-.activity-word {
-  display:grid;
-  position:relative;
-  min-width:66px;
-  height:16px;
-  overflow:hidden;
-  color:#a9dcb7;
-  font-size:11px;
-  font-weight:600;
-  letter-spacing:.01em;
-}
-.activity-word b {
-  grid-area:1/1;
-  align-self:center;
-  animation:activity-word-swap 3.2s ease-in-out infinite;
-}
-.activity-word b+b { animation-delay:1.6s; }
-@keyframes activity-word-swap {
-  0%,43% { opacity:1;transform:translateY(0);filter:blur(0); }
-  50%,93% { opacity:0;transform:translateY(-5px);filter:blur(2px); }
-  100% { opacity:1;transform:translateY(0);filter:blur(0); }
-}
-.activity-caption {
-  color:#788b7e;
-  font-size:10px;
-  white-space:nowrap;
-}
-@keyframes activity-enter {
-  from {opacity:0;transform:translateY(6px);filter:blur(2px)}
-  to {opacity:1;transform:translateY(0);filter:blur(0)}
-}
-@media (prefers-reduced-motion:reduce) {
-  .ai-orbit .orbit-dot,.activity-word b,.agent-activity,.main-panel:before { animation:none!important; }
-  .ai-orbit .orbit-dot { opacity:.86;transform:none; }
-}
-
-/* Follow the conversation flow: status sits below the latest assistant turn. */
-.agent-activity {
-  position:relative;
-  float:none;
-  clear:both;
-  display:flex;
-  width:max-content;
-  max-width:calc(100% - 52px);
-  margin:14px 0 18px 42px;
-  padding:5px 9px 5px 7px;
-  gap:8px;
-  border:0;
-  border-radius:7px;
-  background:transparent;
-  box-shadow:none;
-  backdrop-filter:none;
-  animation:activity-enter .24s ease-out both;
-}
-.agent-activity .activity-caption { display:none; }
-.agent-activity .ai-orbit { flex:0 0 21px; }
-.activity-word { min-width:58px;color:#91cba2;font-size:11px; }
-@media(max-width:760px) {
-  .agent-activity { margin-left:36px; }
-}
+.fixed-runtime span { color:#82919c;font-size:10px; }
+.fixed-runtime strong { color:#dce8ed;font-size:12px;font-weight:650; }
+.fixed-runtime small { color:#697985;font-size:9px;line-height:1.5; }

@@ -19,7 +19,7 @@ function retryable(error) {
     status >= 500 || /network|fetch failed|temporarily unavailable|timeout|timed out/i.test(error?.message || "");
 }
 
-async function withRetry(fn, attempts = 3) {
+async function withRetry(fn, attempts = 15) {
   let last;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -27,7 +27,7 @@ async function withRetry(fn, attempts = 3) {
     } catch (error) {
       last = error;
       if (!retryable(error) || i === attempts - 1) throw error;
-      await new Promise(resolve => setTimeout(resolve, Math.min(8000, 1000 * (2 ** i))));
+      await new Promise(resolve => setTimeout(resolve, 5000));
     }
   }
   throw last;
@@ -235,7 +235,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           () => makeContext(db, sessionId, system || DEFAULT_SYSTEM, config));
 
         const answer = await step.do("model-turn-" + turn, { retries: { limit: 0 } },
-          () => withRetry(() => complete(config, context, tools, selectedEffort), 3));
+          () => withRetry(() => complete(config, context, tools, selectedEffort), 15));
 
         const calls = normalizeToolCalls(answer.tool_calls);
         if (!calls.length) {

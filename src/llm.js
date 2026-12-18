@@ -280,7 +280,7 @@ async function readProviderResponse(response) {
 }
 
 function providerSignal(config) {
-  return AbortSignal.timeout(Math.max(10000, Math.min(180000, Number(config.timeout_ms) || 90000)));
+  return AbortSignal.timeout(5000);
 }
 
 export async function complete(config, messages, tools = [], effort = "medium") {

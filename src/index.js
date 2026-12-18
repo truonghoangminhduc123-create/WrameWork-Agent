@@ -154,7 +154,7 @@ function validateProviderInput(input) {
     max_context: finiteNumber(input.max_context, 32000, 2048, 1000000),
     output_reserve: finiteNumber(input.output_reserve, 4096, 512, 32000),
     temperature: finiteNumber(input.temperature, 0.2, 0, 2),
-    timeout_ms: finiteNumber(input.timeout_ms, 90000, 10000, 180000),
+    timeout_ms: 5000,
     max_output_tokens: finiteNumber(input.max_output_tokens, 4096, 512, 32000),
     summary_after_messages: finiteNumber(input.summary_after_messages, 24, 8, 200),
     keep_recent_messages: finiteNumber(input.keep_recent_messages, 12, 4, 50),
