@@ -1,5 +1,5 @@
 import {
-  initDB, addMessage, createSession, claimSession, getMessages, getSession,
+  initDB, addMessage, createSession, claimSession, claimProcessSlot, releaseProcessSlot, getMessages, getSession,
   listSessions, updateSession, deleteSession, getSetting, putSetting, listMCP, getMCP,
   deleteMCP, databaseUsage, cleanupOldLogs, getLoginAttempt,
   recordLoginFailure, clearLoginAttempt
@@ -253,6 +253,11 @@ async function api(request, env, path) {
       return json({ error: "This conversation is already running. Wait for the current run to finish." }, 409);
     }
 
+    if (!await claimProcessSlot(env.DB, sessionId)) {
+      await updateSession(env.DB, sessionId, { status: "idle" });
+      return json({ error: "Both agent processes are busy. Finish or stop one before starting another." }, 429);
+    }
+
     try {
       await addMessage(env.DB, sessionId, "user", message);
       const { providers, activeId } = await providerStore(env.DB);
@@ -267,6 +272,7 @@ async function api(request, env, path) {
       return json({ accepted: true, session_id: sessionId, workflow_id: workflow.id }, 202);
     } catch (error) {
       await updateSession(env.DB, sessionId, { status: "failed" }).catch(() => null);
+      await releaseProcessSlot(env.DB, sessionId).catch(() => null);
       throw error;
     }
   }

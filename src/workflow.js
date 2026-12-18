@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import {
-  addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession,
+  addMessage, getMessages, getSetting, getSummary, saveSummary, updateSession, releaseProcessSlot,
   beginToolRun, getToolRun, markToolExecuting, finishToolRun, cleanupOldLogs
 } from "./db.js";
 import { complete, summarize, estimateTokens } from "./llm.js";
@@ -354,6 +354,8 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       await step.do("mark-workflow-failed", { retries: { limit: 0 } }, () =>
         updateSession(this.env.DB, sessionId, { status: "failed" })).catch(() => null);
       throw error;
+    } finally {
+      await releaseProcessSlot(this.env.DB, sessionId).catch(() => null);
     }
   }
 }

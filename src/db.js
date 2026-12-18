@@ -4,6 +4,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS mcp_servers(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,protocol TEXT NOT NULL DEFAULT 'streamable-http',auth_type TEXT NOT NULL DEFAULT 'none',auth_config TEXT NOT NULL DEFAULT '{}',tools_json TEXT NOT NULL DEFAULT '[]',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS mcp_sessions(server_id TEXT PRIMARY KEY,session_id TEXT,protocol_version TEXT,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,title TEXT NOT NULL DEFAULT 'New chat',status TEXT NOT NULL DEFAULT 'idle',effort TEXT NOT NULL DEFAULT 'medium',workflow_id TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS workflow_slots(slot INTEGER PRIMARY KEY CHECK(slot IN (1,2)),session_id TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,role TEXT NOT NULL,content TEXT NOT NULL DEFAULT '',detail_json TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(session_id) REFERENCES sessions(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS session_summaries(session_id TEXT PRIMARY KEY,summary TEXT NOT NULL,through_message_id TEXT,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS tool_runs(idempotency_key TEXT PRIMARY KEY,session_id TEXT NOT NULL,server_id TEXT NOT NULL,tool_name TEXT NOT NULL,status TEXT NOT NULL,result TEXT,error TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
@@ -273,4 +274,17 @@ export async function deleteSession(db, id) {
     db.prepare("DELETE FROM messages WHERE session_id=?").bind(id),
     db.prepare("DELETE FROM sessions WHERE id=?").bind(id)
   ]);
+}
+
+export async function claimProcessSlot(db, sessionId) {
+  const result = await db.prepare(
+    "INSERT OR IGNORE INTO workflow_slots(slot,session_id) " +
+    "SELECT slot, ? FROM (SELECT 1 AS slot UNION ALL SELECT 2) AS available " +
+    "WHERE NOT EXISTS(SELECT 1 FROM workflow_slots WHERE slot=available.slot) " +
+    "ORDER BY slot LIMIT 1"
+  ).bind(sessionId).run();
+  return (result.meta?.changes || 0) > 0;
+}
+export async function releaseProcessSlot(db, sessionId) {
+  await db.prepare("DELETE FROM workflow_slots WHERE session_id=?").bind(sessionId).run();
 }
