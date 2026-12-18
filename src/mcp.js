@@ -142,8 +142,18 @@ async function authHeaders(server, env) {
       const response = await fetch(tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-        body, redirect: "error", signal: AbortSignal.timeout(20000)
+        // "manual", not "error": redirect:"error" requires the non-default
+        // fetch_redirect_error compatibility flag and throws a TypeError on
+        // every fetch() without it. "manual" works everywhere and still never
+        // follows a redirect to an unvetted host.
+        body, redirect: "manual", signal: AbortSignal.timeout(20000)
       });
+      if (response.status >= 300 && response.status < 400) {
+        throw Object.assign(
+          new Error("OAuth token endpoint answered with HTTP " + response.status +
+            " instead of a token. Point the Token URL at the final HTTPS endpoint."),
+          { status: response.status });
+      }
       let tokenData;
       try { tokenData = await parseResponse(response); }
       catch (error) { if (!response.ok) throw Object.assign(new Error("OAuth token request failed (HTTP " + response.status + ")."), { status: response.status }); throw error; }
@@ -177,9 +187,24 @@ async function postRPC(db, server, baseHeaders, method, params = {}, requestId =
     method: "POST",
     headers,
     body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
-    redirect: "error",
+    // "manual" for the same reason as the OAuth fetch: it needs no
+    // compatibility flag, never follows redirects, and lets us report a
+    // meaningful error when the endpoint moved.
+    redirect: "manual",
     signal: AbortSignal.timeout(45000)
   });
+
+  if (response.status >= 300 && response.status < 400) {
+    const target = response.headers.get("location") || "";
+    const error = new Error(
+      "MCP endpoint answered with HTTP " + response.status +
+      (target ? " and tried to redirect to " + target.slice(0, 120) : "") +
+      ". Streamable HTTP must be a direct HTTPS endpoint; update the MCP URL" +
+      (target ? " or allow-list the redirect target in MCP_ALLOWED_HOSTS" : "") + "."
+    );
+    error.status = response.status;
+    throw error;
+  }
 
   if (response.status === 404 && sessionId) {
     await setMCPSession(db, server.id, null, PROTOCOL);
@@ -227,7 +252,7 @@ async function initialize(db, server, headers) {
     method: "POST",
     headers: notifyHeaders,
     body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000)
   });
   if (!notification.ok && notification.status !== 202 && notification.status !== 204) {

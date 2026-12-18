@@ -20,6 +20,29 @@ test("workflow step configs use only fields Cloudflare Workflows accepts", async
   assert.deepEqual(offenders, [], "step.do must not pass a retries config object: " + JSON.stringify(offenders));
 });
 
+test("fetch calls avoid options that need non-default compatibility flags", async () => {
+  // Regression: `redirect: "error"` throws
+  // "Invalid redirect value. Use \"follow\" or \"manual\". To use \"error\",
+  // enable the fetch_redirect_error compatibility flag" on every fetch()
+  // unless the deployment enables that flag, so connecting any MCP server
+  // crashed. "manual" is valid everywhere, never follows redirects, and lets
+  // the caller report the 3xx explicitly.
+  const files = ["src/mcp.js", "src/index.js", "src/llm.js", "src/workflow.js", "src/hyoai.js", "src/security.js", "src/db.js", "src/migrate.js"];
+  const offenders = [];
+  for (const file of files) {
+    let source;
+    try { source = await readFile(new URL("../" + file, import.meta.url), "utf8"); }
+    catch { continue; }
+    // Strip // comments: they may legitimately mention the forbidden value
+    // while explaining why it is not used.
+    source = source.replace(/^[ \t]*\/\/.*$/gm, "").replace(/\/\/(?!https?:).*$/gm, "");
+    for (const match of source.matchAll(/\bredirect\s*:\s*(["'])(.*?)\1/g)) {
+      if (match[2] === "error") offenders.push(file + ": redirect:\"" + match[2] + "\"");
+    }
+  }
+  assert.deepEqual(offenders, [], "fetch redirect option must be \"manual\" or \"follow\": " + JSON.stringify(offenders));
+});
+
 test("token estimator returns a finite positive estimate", () => {
   const estimate = estimateTokens("Xin chào WrameWork-Agent");
   assert.ok(Number.isFinite(estimate));

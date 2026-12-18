@@ -181,7 +181,11 @@ async function oauthCallback(request, env) {
   const body = new URLSearchParams({ grant_type:"authorization_code", code, client_id:config.client_id, redirect_uri:pending.redirect_uri, code_verifier:verifierData.verifier });
   if (config.client_secret) body.set("client_secret",config.client_secret);
   const tokenUrl = validateMCPUrl(config.token_url,env.MCP_ALLOWED_HOSTS);
-  const response = await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,redirect:"error",signal:AbortSignal.timeout(20000)});
+  // redirect:"manual" works on every runtime (unlike "error", which needs the
+  // fetch_redirect_error compatibility flag) while still never following the
+  // redirect to an unvetted host.
+  const response = await fetch(tokenUrl,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body,redirect:"manual",signal:AbortSignal.timeout(20000)});
+  if (response.status >= 300 && response.status < 400) return fail("OAuth token endpoint answered with HTTP " + response.status + " instead of a token. Use the final HTTPS token URL.");
   const tokenData = await response.json().catch(()=>null);
   if (!response.ok || !tokenData?.access_token) return fail("OAuth token exchange failed (HTTP "+response.status+").");
   const expiresIn = Math.max(60,Math.min(86400,Number(tokenData.expires_in)||3600));
