@@ -460,7 +460,7 @@ async function api(request, env, path) {
     const state = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
     const verifier = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
     const challengeBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    const challenge = btoa(String.fromCharCode(...new Uint8Array(challengeBytes))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(challengeBytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
     const redirectUri = new URL("/api/oauth/mcp/callback", request.url).toString();
     await env.DB.prepare("INSERT INTO mcp_oauth_states(state,server_id,verifier_box,config_box,redirect_uri,expires_at) VALUES(?,?,?,?,?,?)")
       .bind(state,id,await seal({ verifier },env.ENCRYPTION_KEY),await seal(config,env.ENCRYPTION_KEY),redirectUri,Date.now()+10*60*1000).run();
