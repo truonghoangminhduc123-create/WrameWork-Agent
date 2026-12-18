@@ -126,11 +126,12 @@ async function authHeaders(server, env) {
     } else {
       if (!config.token_url || !config.client_id) throw new Error("OAuth token endpoint and Client ID are required.");
       const tokenUrl = validateMCPUrl(config.token_url, env.MCP_ALLOWED_HOSTS);
-      const grantType = config.grant_type || "client_credentials";
+      const grantType = config.grant_type === "authorization_code" && config.cached?.refresh_token ? "refresh_token" : (config.grant_type || "client_credentials");
       const body = new URLSearchParams({ grant_type: grantType, client_id: config.client_id });
       if (grantType === "refresh_token") {
         if (!config.cached?.refresh_token) throw new Error("OAuth session expired. Re-authorize this MCP server.");
         body.set("refresh_token", config.cached.refresh_token);
+        if (config.client_secret) body.set("client_secret", config.client_secret);
       } else if (grantType === "client_credentials") {
         if (!config.client_secret) throw new Error("OAuth Client Secret is required.");
         body.set("client_secret", config.client_secret);
