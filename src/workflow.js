@@ -196,7 +196,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
 
     try {
       const db = this.env.DB;
-      await step.do("maintenance-cleanup", { retries: { limit: 0 } }, () => cleanupOldLogs(db).catch(() => null));
+      await step.do("maintenance-cleanup", () => cleanupOldLogs(db).catch(() => null));
 
       const stored = await step.do("load-provider-settings", async () => {
         const providers = await getSetting(db, "providers", []);
@@ -238,18 +238,18 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       for (let turn = 1; turn <= maxTurns; turn++) {
         // Cooperative cancellation: /sessions/:id PUT (stop) flips the session
         // to idle; honour it before burning another model call.
-        const currentStatus = await step.do("check-cancel-" + turn, { retries: { limit: 0 } },
+        const currentStatus = await step.do("check-cancel-" + turn,
           () => getSession(db, sessionId).then(row => row?.status || "missing"));
         if (currentStatus !== "running") {
-          await step.do("persist-stopped-note-" + turn, { retries: { limit: 0 } }, () => addMessage(
+          await step.do("persist-stopped-note-" + turn, () => addMessage(
             db, sessionId, "event", "Run stopped by the user before model turn " + turn + "."));
           return { status: "stopped", turns: turn - 1, toolCalls: totalCalls };
         }
 
-        const context = await step.do("build-context-" + turn, { retries: { limit: 0 } },
+        const context = await step.do("build-context-" + turn,
           () => makeContext(db, sessionId, system || DEFAULT_SYSTEM, config));
 
-        const answer = await step.do("model-turn-" + turn, { retries: { limit: 0 } },
+        const answer = await step.do("model-turn-" + turn,
           () => withRetry(() => complete(config, context, tools, selectedEffort), 4, info =>
             addMessage(db, sessionId, "event", "Retrying model request (" + info.attempt + "/4) after " + (info.error?.status ? "HTTP " + info.error.status : "a network/timeout error") + ": " + String(info.error?.message || "Temporary provider failure").slice(0, 240))));
 
@@ -297,7 +297,7 @@ export class AgentWorkflow extends WorkflowEntrypoint {
           } else {
             totalCalls++;
             const runKey = planId + ":" + call.id;
-            await step.do("claim-tool-" + turn + "-" + index, { retries: { limit: 0 } },
+            await step.do("claim-tool-" + turn + "-" + index,
               () => beginToolRun(db, runKey, sessionId, toolDescriptor.server_id, toolDescriptor.name));
             // Re-read D1 outside step.do: Workflow replays cached step results,
             // but the ledger must reflect whether an external side effect began.
@@ -316,20 +316,19 @@ export class AgentWorkflow extends WorkflowEntrypoint {
               // Move the ledger before invoking the remote side effect. If the
               // Workflow is interrupted afterwards, recovery will not replay it.
               await step.do("mark-tool-executing-" + turn + "-" + index,
-                { retries: { limit: 0 } }, () => markToolExecuting(db, runKey));
+                () => markToolExecuting(db, runKey));
               try {
                 const result = await step.do("execute-mcp-" + turn + "-" + index,
-                  { retries: { limit: 0 } },
                   () => invokeTool(db, this.env, toolDescriptor.server_id, toolDescriptor.name, call.arguments));
                 output = result.text;
                 isError = !!result.isError;
                 await step.do("complete-tool-ledger-" + turn + "-" + index,
-                  { retries: { limit: 0 } }, () => finishToolRun(db, runKey, output, isError ? output : null));
+                  () => finishToolRun(db, runKey, output, isError ? output : null));
               } catch (error) {
                 output = "Tool execution failed: " + String(error?.message || "unknown error").slice(0, 1500);
                 isError = true;
                 await step.do("fail-tool-ledger-" + turn + "-" + index,
-                  { retries: { limit: 0 } }, () => finishToolRun(db, runKey, null, output));
+                  () => finishToolRun(db, runKey, null, output));
               }
             } else {
               output = "Tool execution state could not be determined. The action was not repeated.";
@@ -365,9 +364,18 @@ export class AgentWorkflow extends WorkflowEntrypoint {
       return { status: "completed", turns: maxTurns, toolCalls: totalCalls, limitReached: true };
     } catch (error) {
       const message = String(error?.message || "Unknown workflow error").slice(0, 2000);
-      await step.do("persist-workflow-failure", { retries: { limit: 0 } }, () =>
+      // Persist the failure OUTSIDE step.do first: if the step API itself is
+      // what failed (invalid step config, runtime rejection), the step-based
+      // writer below would throw the same way and the session would hang in
+      // "running" forever with zero diagnostics. This direct write is the
+      // safety net that guarantees the user always sees why a run died.
+      try {
+        await addMessage(this.env.DB, sessionId, "event", "Request failed: " + message);
+        await updateSession(this.env.DB, sessionId, { status: "failed" });
+      } catch { /* D1 unavailable: nothing else we can do here. */ }
+      await step.do("persist-workflow-failure", () =>
         addMessage(this.env.DB, sessionId, "event", "Request failed: " + message)).catch(() => null);
-      await step.do("mark-workflow-failed", { retries: { limit: 0 } }, () =>
+      await step.do("mark-workflow-failed", () =>
         updateSession(this.env.DB, sessionId, { status: "failed" })).catch(() => null);
       throw error;
     } finally {

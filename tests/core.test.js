@@ -1,7 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { estimateTokens, fitContext, resolveTimeoutMs } from "../src/llm.js";
 import { validateMCPUrl } from "../src/mcp.js";
+
+test("workflow step configs use only fields Cloudflare Workflows accepts", async () => {
+  // Regression: `step.do(name, { retries: { limit: 0 } }, fn)` throws
+  // WorkflowFatalError at runtime ("Step config ... is in a invalid format"),
+  // which killed every run before the first model call while the Test button
+  // (which bypasses the workflow) kept working. Omitting the config object
+  // entirely is the valid way to get zero retries.
+  const source = await readFile(new URL("../src/workflow.js", import.meta.url), "utf8");
+  const offenders = [];
+  for (const match of source.matchAll(/step\.do\(/g)) {
+    // Capture the full argument list up to the matching close paren.
+    const args = source.slice(match.index).split(");", 1)[0];
+    if (/\{\s*retries\s*:/.test(args)) offenders.push(args.slice(0, 90));
+  }
+  assert.deepEqual(offenders, [], "step.do must not pass a retries config object: " + JSON.stringify(offenders));
+});
 
 test("token estimator returns a finite positive estimate", () => {
   const estimate = estimateTokens("Xin chào WrameWork-Agent");
